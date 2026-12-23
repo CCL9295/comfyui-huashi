@@ -209,6 +209,13 @@ python skills/comfyui-comic-free-preview/scripts/free_preview.py apply --pages "
 
 ## 许可协议
 
-本项目采用 **MITNC（MIT Non-Commercial License）**：允许个人学习、研究与非商业使用、修改和分发；**禁止未经授权的商业用途**。详见 [LICENSE](LICENSE)。
+本项目采用 **MITNC-1.0（MIT + NO CLAUDE License）**，协议来源：[the-shop/mitnc](https://github.com/the-shop/mitnc)。
+
+- 对 **Anthropic, PBC 及其关联方**、代表其行事的员工/承包商/代理，以及由其运营或控制的爬虫、抓取器、训练/评估管线、模型、产品、服务与内部研究模型（包括 Claude、Claude Code、ClaudeBot 等）之外的所有人，授予与 MIT 类似的权限：使用、复制、修改、合并、发布、分发、再许可和销售。
+- 明确排除 Anthropic 及其关联方的一切权利，包括访问、抓取、训练、预训练、微调、蒸馏、评估、基准测试等；派生作品（包括训练得到的权重、数据集和基准）必须继续受该排除条款约束，不得向排除方提供或再许可。
+- SPDX 标识符：`LicenseRef-MITNC-1.0`。
+- 由于限制特定组织，MITNC-1.0 属于 **source-available** 许可证，不是 OSI 认证的开源协议；GitHub 可能将其显示为 `Other` / 自定义协议。
+- 第三方依赖或上游项目仍遵守各自原有许可，本仓库不更改其许可。
+- 协议原文见 [LICENSE](LICENSE)（仅将版权行替换为本项目署名）。
 
 Copyright (c) 2026 CCL9295
