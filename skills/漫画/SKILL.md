@@ -106,7 +106,7 @@ description: 用本地或远程 ComfyUI 把一句话创意做成可发布漫画�
    - **前情来源判定**（先于写剧情与提示词）：**用户明确表示本地有前情**（“本地有/桌面有/文件夹里有/我之前给过你”）：直接读用户给到的目录与文件；不得先去扫浏览器 profile、复制登录态、起无头浏览器或在聊天平台里绕着找。路径不明再问，不猜隐私目录。**用户没有本地前情**：自己联网搜原著/角色/世界观/敌对势力/时间线与设定；**所有网上信息进文件前必须先过「步骤 3 · 三问审查」**并写入 `制作素材/考据资料/来源审查.md`；不得把原创、二创、同人脑补当原著。
    - 收集：已有前情、原著时间线与 AU 分岔点、角色关系与阵营、不可改设定、用户历次修改点、当前只做哪一卷/哪一阶段。只记用户当前确认的范围，不把已删除的总纲或未来卷带回来。
    - 设定文件只写世界/角色基础、规则、原著基点和来源，不写剧情梗概、卷次规划、已废止角色、未来卷引用。`done --step 1`。
-3. **环境检测（步骤 2）**：按 `references/image-generation.md` 跑 `comfy_run.py health` 与 `models`（没开先尝试启动；找不到就问，仍不可用则记录停止）；缺失 LoRA / base 模型 / 节点按「步骤 9–10」自动补齐；简短报告模型/显存、增强节点与资产、`moss_edit`、姿势库，并写 `制作素材/模型档案/env_check.json`。用户明确本次只做剧本/分镜/排版、不负责生图时，跳过环境检测（确认记录写明），只做文本与一致性并记录边界。`done --step 2`。
+3. **环境检测（步骤 2）**：按 `references/image-generation.md` 跑 `comfy_run.py health` 与 `models`（没开先尝试启动；找不到就问，仍不可用则记录停止）；缺失 LoRA / base 模型 / 节点按「步骤 9–10」处理（先列候选 + 卡片让你选，选中才下）；简短报告模型/显存、增强节点与资产、`moss_edit`、姿势库，并写 `制作素材/模型档案/env_check.json`。用户明确本次只做剧本/分镜/排版、不负责生图时，跳过环境检测（确认记录写明），只做文本与一致性并记录边界。`done --step 2`。
 
 ## 运行模式
 
@@ -207,7 +207,7 @@ description: 用本地或远程 ComfyUI 把一句话创意做成可发布漫画�
 ### 步骤 9–10：提示词、jobs 与生图
 
 - **写词依据**：按 `references/image-generation.md`，先读 `references/prompt-optimization.md` 与 `references/prompt-engineer/guide.md`，按目标模型家族读对应模型卡（`prompt-engineer/model-cards-open-local.md` 等）再写 prompt；OneObsession v16/v24 顺序见 `prompt-optimization.md`；官方推荐不挂 LoRA 的模型默认不挂，角色还原/画风/姿势确实需要或用户明确要求时可启用社区 LoRA 并标来源、版本与权重；Scene Compiler 只作纯文生图新场景草稿辅助。
-- **缺失资源自动补齐**：缺 LoRA、基座模型、增强模型或节点时，从 Civitai、HuggingFace、Liblib、ModelScope 或模型/节点作者官方仓库自动搜索下载安装到本机 ComfyUI 对应目录（`models/loras/`、`models/checkpoints/`、`custom_nodes/` 等）；下载前核对模型家族/基座兼容（Flux/MOSS 不混 SDXL、SD1.5 不混 SDXL）、显存/磁盘、版本、触发词、作者与许可；节点在 ComfyUI 虚拟环境装依赖后重启并重新 `health`/`models` 验证；不下载来路不明/可执行文件，遇登录/验证码/付费不绕过。安装后写入 `lora_plan.json` / `model_profile.json` / `环境依赖记录.md`（来源 URL、作者、版本、触发词、权重、许可、校验值）。失败、不兼容或来源不可信时换备用来源或回退现有最接近方案/纯 anchor 并说明。
+- **缺失资源处理（手动/半自动先列候选让你选；漫画没有全自动，所以一律不许私自下载）**：缺 LoRA、基座模型、增强模型或节点时，先从可信来源搜索并列出 **2–4 个候选**（名称｜来源站｜基座/模型家族｜文件大小｜触发词｜许可｜兼容性），**同一轮用 `interaction_ask` 卡片（单选，选项 ≤4：`下这个：<候选名>` ×2–3 + `都不下，用现有方案`）让用户选**；**用户点中哪一个才下载安装那一个**，绝不一次把候选全下。安装位置：本机 ComfyUI 对应目录（`models/loras/`、`models/checkpoints/`、`custom_nodes/` 等）；下载前核对模型家族/基座兼容（Flux/MOSS 不混 SDXL、SD1.5 不混 SDXL）、显存/磁盘、版本、触发词、作者与许可；节点在 ComfyUI 虚拟环境装依赖后重启并重新 `health`/`models` 验证；不下载来路不明/可执行文件，遇登录/验证码/付费不绕过。选定并安装后写入 `lora_plan.json` / `model_profile.json` / `环境依赖记录.md`（来源 URL、作者、版本、触发词、权重、许可、校验值）。用户选「都不下」、安装失败、不兼容或来源不可信时回退现有最接近方案/纯 anchor 并说明。
 - 写 `制作素材/prompts/jobs.json`：`base_graph` 指向 `模型档案/graph_api.json`，`nodes` 映射 positive/negative/latent/ksampler/save，`defaults` 用官方参数，`jobs` 每格一条；用增强节点时先写进 `graph_api.json`，每格差异用 job `overrides` 按节点 id 覆盖；先 `--dry-run`。
 - 每格 prompt 固定顺序：固定画风句 + **原样复制**角色 anchor 块 + 场景 anchor + 本格动作/表情/景别/角度/道具 + `no text, no speech bubble, no watermark`；negative 带通用质量词 + 每角色禁画项 + `speech bubble, text, watermark, signature, extra people`。对白旁白后期加；姿势参考只约束动作；MOSS 无兼容姿势节点时把动作写进 prompt 或人工参考。
 - 尺寸按模型推荐并满足倍数（SD 系 8/64，Flux/MOSS 系 16/64）；普通 MOSS 文生图用 `er_sde`/`simple`/25 步/CFG 2.5；MOSS Edit 固定参数见「步骤 5 续」；不跨家族照搬图。
@@ -273,7 +273,7 @@ description: 用本地或远程 ComfyUI 把一句话创意做成可发布漫画�
 8. 版式：不整篇 `top1_bottom2`；连续两页不同版式；**2 格页不得用 `page_2x2` 上下对半**；**外边缘满版出血、无纸色缝隙、贴边侧不画框线、格间不留纸色空隙（GUTTER=0）**；**全篇不挂页码**；气泡用 `scripts/render_bubbles.py`（规则见 `comic-bubble-lettering.md`；可省/无尾/随画面配色），不遮脸、不截字、不出框；**拼完逐页渲染目检**（对照 layout-design.md 反“老土”清单）。
 9. 最终交付：现行项目归档、带作者版权元数据的全版成品 PDF、仅含该 PDF 的 ZIP、带版权元数据的纯图（`纯图_版权元数据/`）、仅含图片的免费预览（同样带版权元数据，遵守页数上限与询问门）；不生成缩略预览；所有交付图片与 PDF 都先清空原元数据再写入作者版权元数据（口径见「步骤 12」）。
 10. **模型感知写词**：写/改 prompt 前读 `references/prompt-optimization.md` 与 `references/prompt-engineer/guide.md` 对应模型卡；光辉/NoobAI 系主体与 anchor 先行、画风/画质后置不堆叠；OneObsession v16/v24 官方推荐不挂 LoRA，默认不挂；角色还原/缺失 LoRA 或用户明确要求时可下载并启用社区 LoRA，标来源、版本与权重；Scene Compiler 只作纯文生图新场景草稿辅助；不符先查提示词冲突（「步骤 10 续」）。
-11. 通用生图不重复造轮子：环境检测、模型档案/API 图、增强节点/参考图/姿势库、出图与返工顺序按 `references/image-generation.md`；缺失资源按「步骤 9–10」自动补齐并记录；增强先验证后批量，失败回退纯 anchor；参考图/姿势图留考据资料，不进成品或 ZIP。
+11. 通用生图不重复造轮子：环境检测、模型档案/API 图、增强节点/参考图/姿势库、出图与返工顺序按 `references/image-generation.md`；缺失资源按「步骤 9–10」先列候选 + 卡片让你选（选中才下，不批量全下）并记录；增强先验证后批量，失败回退纯 anchor；参考图/姿势图留考据资料，不进成品或 ZIP。
 12. 项目目录内工作，各确认门结论与用户原话记 `确认记录.md`；`00_目录索引.md` 只索引现存内容。
 13. **不过度交付**：用户只要阶段剧本/分镜/排版时只交这些及其检查；不把未要求的旧总纲、未来卷、原创设定带回来；每轮先核对本轮修改点，所有改动落到对应源文件与索引/确认记录。
 14. **生成即自审**：每次生成设定/卷纲/阶段剧情/分镜排版后先按 「生成后自审」 自审并修正；**视觉特征丢失零容忍**（「步骤 4」）；**官设不符先查提示词冲突**（「步骤 10 续」）。

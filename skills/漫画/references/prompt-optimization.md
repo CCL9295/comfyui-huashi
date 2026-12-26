@@ -67,7 +67,7 @@
 
 ## 5. ComfyUI-Scene-Compiler 节点（可选）
 
-- 安装位置：`<ComfyUI>/custom_nodes/ComfyUI-Scene-Compiler`（来源 `https://github.com/kunail0804/ComfyUI-Scene-Compiler`，v2.1.0；缺失时可按通用自动下载规则安装）。
+- 安装位置：`<ComfyUI>/custom_nodes/ComfyUI-Scene-Compiler`（来源 `https://github.com/kunail0804/ComfyUI-Scene-Compiler`，v2.1.0；缺失时先列候选 + `interaction_ask` 卡片让用户选，选中才下）。
 - 5 个节点（category `Scene Compiler`）：
   - `SceneCompilerConfiguration`（显示名 Configuration）→ 输出 `COMPILER_CONFIG`、`KNOWLEDGE_BASE`、warnings、errors；必填含 `analyzer_model`（默认 `llama3`）、`analyzer_temperature`、`analyzer_max_retries`、`analyzer_timeout`、`resolver_strict_mode`、`resolver_allow_aliases`、`resolver_expansion_enabled`、`resolver_max_expansion_depth`、`resolver_include_nsfw`、`validator_allow_unknown_fields`、`prompt_remove_duplicate_tags`、`debug_enabled`、`debug_level`；可选 `knowledge_base_reload`、`semantic_enabled` 等。
   - `SceneCompilerAnalyzer`（Scene Analyzer）：`natural_language` + 可选 `config` → `scene`、warnings、errors、raw。

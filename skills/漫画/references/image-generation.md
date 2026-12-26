@@ -16,7 +16,7 @@
 
 ### 1. 检测环境（每次任务先做）
 
-运行 `python <skill>/scripts/comfy_run.py health` 与 `models`（ComfyUI 未启动先尝试启动，找不到再问；**缺失 LoRA、base 模型、节点/增强资产均可自动搜索下载安装到本机 ComfyUI 对应目录**，须核对兼容性/许可/完整性并记录来源）。读取并简短告知用户：
+运行 `python <skill>/scripts/comfy_run.py health` 与 `models`（ComfyUI 未启动先尝试启动，找不到再问；**缺失 LoRA、base 模型、节点/增强资产：先列 2–4 个候选 + 卡片让你选，选中才下**，须核对兼容性/许可/完整性并记录来源）。读取并简短告知用户：
 
 - 可用 checkpoint / unet / clip / vae / lora、显存与设备情况；
 - `enhancement_nodes` 与资产（`controlnet`、`ipadapter`、`clip_vision`、`instantid`、`swap_models`、`face_restore_models`、`sam_models`、`ultralytics`、`upscale_models`）；
@@ -89,11 +89,11 @@
 
 ## 硬规则
 
-1. 每次任务先运行 `comfy_run.py health` 与 `models`，简短报告可用模型/显存/增强；**缺失 LoRA、base 模型、节点/增强资产均可自动搜索下载安装到本机 ComfyUI 对应目录（优先官方/公开可信来源，记录来源 URL/作者/版本/触发词/许可/校验值并校验文件完整性；节点安装后重启并重新检测；失败或不兼容时改用现有最接近方案或纯 prompt 兜底并说明）**。
+1. 每次任务先运行 `comfy_run.py health` 与 `models`，简短报告可用模型/显存/增强；**缺失 LoRA、base 模型、节点/增强资产：先列 2–4 个候选（名称/来源/基座/大小/触发词/许可）并用 `interaction_ask` 卡片让用户选，选定才下载**（优先官方/公开可信来源，记录来源 URL/作者/版本/触发词/许可/校验值并校验文件完整性；节点安装后重启并重新检测；用户选「都不下」或失败/不兼容时改用现有最接近方案或纯 prompt 兜底并说明）。
 2. 参数默认全部用模型官方推荐；用户要求调整时记录并区分全局/单图；官方推荐不挂 LoRA 的模型默认不挂；角色/主题缺 LoRA 或用户明确要求时可搜索下载并启用社区 LoRA，记录来源、版本、触发词与权重。
 3. 写任何 prompt 前必读 `references/prompt-optimization.md` 与 `references/prompt-engineer/` 对应模型卡；光辉/NoobAI 系主体与 anchor 先行、画风/画质后置且不堆叠。
 4. 增强节点按需启用、先单图验证后批量：SDXL 才接 ControlNet/IPAdapter/InstantID，MOSS 走 MOSS 专用 LoRA 与兼容后处理；MOSS Edit 固定 `edit_format=Moss-Image-Edit`、LoRA 1.0、CFG 4.0、30 步/euler/normal、denoise 1.0、SkipLayer 单层 22、正负编码节点同图同 VAE。
-5. **缺失 LoRA、base 模型、节点/增强资产均允许自动搜索下载安装**到本机 ComfyUI 对应目录：优先官方/公开可信来源与 `.safetensors`/`.gguf` 等安全格式，核对模型家族/基座/显存/磁盘兼容性、版本/触发词/许可与文件完整性，记录来源 URL/作者/版本/校验值；节点从可信官方仓库安装到 `custom_nodes/`，核对依赖与兼容性，重启并重新 `health`/`models` 验证；不下载来路不明或可执行文件，遇登录/验证码/付费不绕过，失败用现有方案兜底并说明。不用未经授权的真人脸做 ReActor；参考图/姿势图不混入成品目录。
+5. **缺失 LoRA、base 模型、节点/增强资产不得私自下载**——先列 2–4 个候选 + 同轮 `interaction_ask` 卡片让你选，选中哪一个才下哪一个（不批量全下）：只从官方/公开可信来源下载 `.safetensors`/`.gguf` 等安全格式，核对模型家族/基座/显存/磁盘兼容性、版本/触发词/许可与文件完整性，记录来源 URL/作者/版本/校验值；节点从可信官方仓库安装到 `custom_nodes/`，核对依赖与兼容性，重启并重新 `health`/`models` 验证；不下载来路不明或可执行文件，遇登录/验证码/付费不绕过，失败用现有方案兜底并说明。不用未经授权的真人脸做 ReActor；参考图/姿势图不混入成品目录。
 6. 所有模型档案、提示词、jobs、返工记录与运行日志留档在工作目录，不只留在对话里。
 8. **角色特征清单与可见性审查**：角色示意图/正片生图前必须先建特征清单；连体衣、黑丝袜、手套、纹身、身体印记等包覆型特征必须在画面中可见，画外不可见按未通过处理，不得跳过审查；关键特征丢失时改构图或提示词重画，不靠二次局部修补。
 9. **与官设不符先查提示词冲突**：图片与官设/设定不符时，必须先按 6.6 节顺序检查正向冲突词、包覆词层级、负向误杀、构图/权重，前四项排除后才能归因 LoRA/底模先验；禁止未做提示词冲突扫描就断言“LoRA 问题”或直接局部修图；用户明确要求优先于官设露肤先验。

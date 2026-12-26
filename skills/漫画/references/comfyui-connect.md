@@ -130,7 +130,7 @@ MOSS 官方模板要点：UNET、CLIP（`type=moss_image`）、VAE（flux2-vae_s
 
 - checkpoint 系：`CheckpointLoaderSimple` → `LoraLoader`（输入 `model`、`clip`、`lora_name`、`strength_model`、`strength_clip`）→ 下游 `CLIPTextEncode` 与 `KSampler` 使用 `LoraLoader` 输出。
 - UNET 系：`UNETLoader` → `LoraLoaderModelOnly`（`lora_name`、`strength_model`）→ `KSampler`；CLIP 是否也需过 LoRA 看 LoRA 类型。
-- 用 `models` 的 `loras` 清单确认文件名；**缺失 LoRA、base 模型、节点/增强资产均可自动搜索并下载安装**（无需逐次请示）：优先 Civitai/HuggingFace/Liblib/ModelScope/模型或节点作者官方仓库等公开可信来源，核对基座/模型家族兼容、显存与磁盘、版本、触发词、许可与文件完整性，记录来源 URL/作者/版本/校验值；LoRA 用 `.safetensors` 放 `models/loras/`，base 模型放对应 `models/` 子目录；节点从可信官方仓库安装到 `custom_nodes/`，在 ComfyUI 虚拟环境装依赖后重启并重跑 `health`/`models` 验证。不下载来路不明或可执行文件，遇登录/验证码/付费不绕过；安装失败或不兼容时换备用来源或回退现有方案并说明。`Lora Info (LoraManager)` / `LoRA Trigger Words (LoraManager)` 可查触发词和元数据；MOSS 只能挂 MOSS 专用 LoRA，SDXL LoRA 不能跨家族用。
+- 用 `models` 的 `loras` 清单确认文件名；**缺失 LoRA、base 模型、节点/增强资产不得私自下载**——先列 2–4 个候选（名称｜来源｜基座｜大小｜触发词｜许可），同轮 `interaction_ask` 卡片让用户选，选中的那一个才下（绝不批量全下）。优先 Civitai/HuggingFace/Liblib/ModelScope/模型或节点作者官方仓库等公开可信来源，核对基座/模型家族兼容、显存与磁盘、版本、触发词、许可与文件完整性，记录来源 URL/作者/版本/校验值；LoRA 用 `.safetensors` 放 `models/loras/`，base 模型放对应 `models/` 子目录；节点从可信官方仓库安装到 `custom_nodes/`，在 ComfyUI 虚拟环境装依赖后重启并重跑 `health`/`models` 验证。不下载来路不明或可执行文件，遇登录/验证码/付费不绕过；用户选「都不下」、安装失败或不兼容时回退现有方案并说明。`Lora Info (LoraManager)` / `LoRA Trigger Words (LoraManager)` 可查触发词和元数据；MOSS 只能挂 MOSS 专用 LoRA，SDXL LoRA 不能跨家族用。
 
 ### F. 增强节点链（按需，详见 `enhanced-nodes.md`）
 

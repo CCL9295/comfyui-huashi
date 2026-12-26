@@ -12,7 +12,8 @@ py <skill>/scripts/lora_catalog.py --loras-dir "<ComfyUI>/models/loras" --out <w
 
 - 先看现场可用 checkpoint、显存、增强节点、LoRA；`lora_catalog.py` 读取 safetensors 头部元数据，输出每个 LoRA 的 `base_guess`、`trigger_words`、`top_tags`、`network_dim`，用于判断触发词与适配家族。
 - 不用猜 LoRA 名称或触发词；元数据没有触发词就以文件名/标签为准，并在 `lora_plan.json` 标记 `trigger_source: filename`。
-- **缺失 LoRA、base 模型、节点/增强资产均允许自动搜索并下载安装**（无需逐次请示，包括全自动）：
+- **缺失 LoRA、base 模型、节点/增强资产：手动/半自动先列候选让用户选（禁止私自下载），全自动才直接下**：
+  0. **手动 / 半自动**：搜索到候选后，**列出 2–4 个候选**（名称｜来源站｜基座/模型家族｜文件大小｜触发词｜许可｜兼容性说明），**同一轮用 `interaction_ask` 卡片（单选，选项 ≤4：`下这个：<候选名>` ×2–3 + `都不下，用现有方案`）让用户选**；用户点中哪一个才下载那一个，绝不一次把候选全下；选「都不下」就回退现有最接近方案并说明。全自动可直接下载最合适的 1 个并把理由写进 `全自动决策记录.md`。
   1. **LoRA**：按缺失槽位（角色/画风/姿势/表情/服饰/SM 道具）与基座家族搜索 Civitai、HuggingFace、Liblib 等公开模型页；核对 `base` 兼容性（Flux/MOSS 不混 SDXL、SD1.5 不混 SDXL）、触发词、版本/更新日期、作者与许可。
   2. **base 模型**：检索 HuggingFace、ModelScope、Civitai 或模型官方发布页，核对模型家族、参数规模、显存/磁盘需求、许可与版本；优先 `.safetensors` / `.gguf` 等安全格式，记录来源 URL、作者、版本、许可、文件大小与校验值。
   3. **节点/增强资产**：从 ComfyUI 官方或节点作者的可信公开仓库安装到 `custom_nodes/`，核对依赖、版本、兼容性（尤其 SDXL / MOSS / 本机 Python 与显存），在 ComfyUI 对应虚拟环境安装 requirements，重启并重新 `health`/`models` 验证；增强模型（ControlNet/IPAdapter/FaceDetailer/放大等）同理下载到对应模型子目录并记录来源与许可。

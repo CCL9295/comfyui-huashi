@@ -1,6 +1,6 @@
 # 增强节点、参考图与姿势库（按本机检测结果启用）
 
-> 使用前必须先运行 `comfy_run.py models` 看 `enhancement_nodes` 与资产列表；本文件记录 2026-12-19 的本机快照和接线规则。缺失的增强节点/资产按 SKILL 底线可自动搜索下载安装（记录来源/版本/许可/校验值，装后重启并重新检测）；不兼容或安装失败时跳过对应增强并说明。
+> 使用前必须先运行 `comfy_run.py models` 看 `enhancement_nodes` 与资产列表；本文件记录 2026-12-19 的本机快照和接线规则。缺失的增强节点/资产按 SKILL 底线第 3 条处理（手动/半自动先列候选 + 卡片让用户选，选中才下；全自动直接下），记录来源/版本/许可/校验值，装后重启并重新检测；不兼容或安装失败时跳过对应增强并说明。
 > 原则：**先用原生节点，增强只在不破坏画风与用户要求时启用**；任何增强管线先跑 1 张示意图/单格验证，再批量。参数默认用节点默认/官方推荐；用户要调参按主 SKILL 的“全部 or 某一张，单张仅手动/半自动”规则。
 
 ## 1. 本机已检测到的增强节点（2026-12-19）
@@ -136,7 +136,7 @@
   - `PortraitGalleryNode`：输出人像图 + id + 发型描述。
   - `CharacterRecipeNode`：一次输出人像图/服装图/姿势图/三合一拼图 + 中英文合成 Prompt；内置 6,162 条中文选图弹窗。
   - 服装/发型覆盖：`CostumeGalleryNode` 对应 3,224 套服装（含发箍、蝴蝶结、配饰等具体套装，可用 `costume_view=front/diag/side/back`），没有独立“发饰”库；`PortraitGalleryNode` 对应 1,499 位人像、51 种发型，只描述发长/发型/正脸，不含发饰分类。需要精确发饰时优先用权威角色立绘/实机建模 anchor 或挑选自带发饰的服装条目，不把图库套装当角色默认服装。
-- **安装方式**：克隆 `https://github.com/anhao/ai-pose-gallery-zh.git` 到 `<ComfyUI>/custom_nodes/ai-pose-gallery-zh`（约 1.12GB），重启 ComfyUI 后 `models` 应检测到 4 个节点；本地路由 `/pose_character_atlas/catalogue` 提供 pose / costume / portrait 数据（约 1,439 / 3,224 / 1,499 条）。换环境若检测不到节点，优先用在线站点或 `scripts/pose_gallery.py` 兜底，也可按通用自动下载/安装规则安装。仓库自带 `skills/pose-reference-*`、`costume-reference-*`、`portrait-reference` 原始技能；装好后优先用它们。
+- **安装方式**：克隆 `https://github.com/anhao/ai-pose-gallery-zh.git` 到 `<ComfyUI>/custom_nodes/ai-pose-gallery-zh`（约 1.12GB），重启 ComfyUI 后 `models` 应检测到 4 个节点；本地路由 `/pose_character_atlas/catalogue` 提供 pose / costume / portrait 数据（约 1,439 / 3,224 / 1,499 条）。换环境若检测不到节点，优先用在线站点或 `scripts/pose_gallery.py` 兜底，也可按通用规则（手动/半自动先列候选 + 卡片让用户选，选中才下）安装。仓库自带 `skills/pose-reference-*`、`costume-reference-*`、`portrait-reference` 原始技能；装好后优先用它们。
 - **节点未装时的现成路径**：在线站点 `https://ai-pose-gallery.anhao.app/`（`/poses /costumes /portraits`）浏览或本 skill 的 `scripts/pose_gallery.py` 查库并下载：
   ```bash
   py scripts/pose_gallery.py search 坐姿 单手支撑 --angle 正面 --limit 5

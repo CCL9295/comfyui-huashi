@@ -125,7 +125,7 @@
 - 文字：对白/旁白一律后期画气泡，生图 prompt 加 `no text, no speech bubble`；只有当某格确实需要模型画招牌/屏幕（如 `YOU WIN`）时才用英文引号引文字。
 - 负向词：官方模板（`worst quality, normal quality, anatomical nonsense, bad anatomy, interlocked fingers, extra fingers, watermark, simple background, transparent, low quality, logo, text, signature, face backlighting, backlighting`）+ 每个角色禁画项（如 `horns, dragon horns, wings`）+ `speech bubble, text, watermark, signature, extra people`；想保自然皮肤高光时不要无脑加 `shiny skin`，改用 `plastic skin, greasy skin, porcelain skin, doll, figurine`。
 - 防泄漏：避免 `rose pink hair`（→紫玫瑰）、`wing rings`（→戒指）、`glowing circular lens lights`（→头顶光环）、`hands empty`（→张掌）等词；关键动作/服饰用 1.1–1.3 括号加权，同一概念不同义词重复。
-- 默认不挂 LoRA（官方推荐=无 LoRA）；角色还原/画风/姿势确实缺 LoRA 或用户明确要求时可启用社区 LoRA 并记录来源、版本、触发词与权重；本机缺失的 LoRA 可自动搜索并下载 `.safetensors` 到 `ComfyUI/models/loras/`（核对基座兼容、版本与许可，不下载来路不明/可执行文件，遇登录/验证码/付费不绕过；下载失败用现有方案兜底并说明），详见 `references/prompt-optimization.md` 第 4 节与 `SKILL.md` 第 8 节。
+- 默认不挂 LoRA（官方推荐=无 LoRA）；角色还原/画风/姿势确实缺 LoRA 或用户明确要求时可启用社区 LoRA 并记录来源、版本、触发词与权重；本机缺失的 LoRA 不得私自下载：先列 2–4 个候选并用 `interaction_ask` 卡片让用户选，选中才下载 `.safetensors` 到 `ComfyUI/models/loras/`（核对基座兼容、版本与许可，不下载来路不明/可执行文件，遇登录/验证码/付费不绕过；用户选「都不下」或下载失败用现有方案兜底并说明），详见 `references/prompt-optimization.md` 第 4 节与 `SKILL.md` 步骤 9–10。
 - 单格尺寸按模型推荐区间选择并满足倍数；512 宽的小模型用 512×768 / 768×512 / 512×512，不要强行上千。
 
 ## 5. 拼页脚本（`compose_pages.py` v2 拼版 + `scripts/render_bubbles.py` 叠气泡）
