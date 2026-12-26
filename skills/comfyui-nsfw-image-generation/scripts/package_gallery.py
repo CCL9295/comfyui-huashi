@@ -4,27 +4,38 @@
 
 Layout (default):
   <out-root>/<subject>NSFW-<model>-<YY.MM.DD>/
-    成品图_NSFW/                     NSFW finals (original files)
-    成品图_NSFW_无元数据/             metadata-stripped copies of NSFW finals
-    成品图_NSFW_去水印.zip            zip containing only 成品图_NSFW_无元数据/
+    成品图_NSFW/                     NSFW finals (original files, untouched metadata)
+    成品图_NSFW_版权元数据/           copies with ALL original metadata stripped, then
+                                     our own copyright metadata written (Title/Author/License/Usage)
+    成品图_NSFW_去水印.zip            zip containing only 成品图_NSFW_版权元数据/
     废片/<final-stem>/               discards for each NSFW final
     示意图/                          ALL role-schematic drafts (accepted + rejected)
                                        + ALL test-style drafts & final images (originals, no folders),
   <out-root>/<subject>SFW-<model>-<YY.MM.DD>/
     成品图_SFW/
-    成品图_SFW_无元数据/
+    成品图_SFW_版权元数据/
     成品图_SFW_去水印.zip
     废片/<final-stem>/
 
+Written metadata (same on PNG / JPEG / WebP):
+  - 作品 / Title : <图片文件名> 第<N>版   (N = 同一画面生成/改进到第几版, 首版为 1)
+  - 作者 / Author: <作者名>（Pixiv）
+  - 授权 / License: 暂无
+  - 版权 + 使用条款: 保留所有权利；未经作者授权禁止转载/搬运/二创/修改/去水印/商用/转卖/
+    二次分发/AI 训练/用作壁纸等任何未授权使用
+  N is taken from --versions JSON ({"<final-stem>": 2}) when provided for that final;
+  otherwise auto = 1 + number of files in that final's 废片/<final-stem>/ folder.
+  PNG gets iTXt text chunks + XMP + EXIF; JPEG/WebP get XMP + EXIF (ASCII EXIF + Unicode XP* tags).
+
 Notes:
   - NSFW and SFW are two separate top-level folders under <out-root>.
-  - 测试风格 is NOT a delivery category: no separate folder, no metadata-stripped copy, no zip.
+  - 测试风格 is NOT a delivery category: no separate folder, no stripped/copyright copy, no zip.
     EVERY test-style draft (v1/v2/v3 base/hires + final) goes together with EVERY role-schematic draft
     (accepted or rejected) into the main package's 示意图/ folder (NSFW package if NSFW exists, otherwise
     SFW package). Nothing from test style goes into 废片/.
   - --prepare only creates the layered folders (before spending); packaging later fills them in place.
   - In-place sync supported: --finals may point directly at the target package's 成品图_* folder
-    (generated finals already saved there); self-copy is skipped and 无元数据/ZIP are rebuilt.
+    (generated finals already saved there); self-copy is skipped and 版权元数据/ZIP are rebuilt.
   - 废片/<final-stem>/ is only created when a real discard candidate exists (no empty shells).
 
 Usage:
@@ -44,6 +55,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import sys
@@ -53,12 +65,30 @@ from datetime import datetime
 from pathlib import Path
 
 from PIL import Image, PngImagePlugin
+from xml.sax.saxutils import escape as xml_escape
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
 BAD_CHARS = '\\/:*?"<>|'
+
+# ---- 版权元数据字段（清空原元数据后写入；作者信息由环境变量配置） ----
+# 作者信息由环境变量配置（公开版不含个人账号；打包前请改成你自己的名字）
+AUTHOR_NAME = os.environ.get("COPYRIGHT_AUTHOR", "YourName")
+AUTHOR_PIXIV = os.environ.get("COPYRIGHT_PIXIV", AUTHOR_NAME)
+AUTHOR_ASCII = os.environ.get("COPYRIGHT_AUTHOR_ASCII", "YourName (Pixiv)")
+LICENSE_STATUS = "暂无"
+SOFTWARE_TEXT = "ComfyUI (AI-generated)"
+DESCRIPTION_TEXT = "AI生成"
+USAGE_TEXT = (
+    f"保留所有权利。授权状态：暂无。未经作者（{AUTHOR_NAME}）书面授权，"
+    "禁止转载、搬运、复制、修改、二创、裁剪、去水印、商用、转卖、出租、二次分发、"
+    "AI 训练及用作壁纸等任何形式的未授权使用。"
+    "All rights reserved. Unauthorized reproduction, redistribution, modification, resale or AI training is strictly prohibited."
+)
+COPYRIGHT_TEXT = f"© {datetime.now().year} {AUTHOR_NAME}（Pixiv）. 保留所有权利。"
+XMP_NS_CUSTOM = "urn:copyright:meta:1.0"
 
 
 def natural_key(path: Path):
@@ -80,7 +110,7 @@ def canon_category(raw: str) -> str:
     if u == "SFW":
         return "SFW"
     if s in ("测试风格", "TEST", "TEST_STYLE") or u in ("TEST", "TEST_STYLE"):
-        raise SystemExit("测试风格不是独立类别：请用 --test-style 传入，它会和示意图一起放进主包的 示意图/，不做无元数据与 ZIP")
+        raise SystemExit("测试风格不是独立类别：请用 --test-style 传入，它会和示意图一起放进主包的 示意图/，不做版权元数据副本与 ZIP")
     return s
 
 
@@ -89,7 +119,7 @@ def final_folder(cat: str) -> str:
 
 
 def clean_folder(cat: str) -> str:
-    return f"成品图_{cat}_无元数据"
+    return f"成品图_{cat}_版权元数据"
 
 
 def zip_filename(cat: str) -> str:
@@ -109,30 +139,174 @@ def list_images(folder: Path) -> list[Path]:
     return [p for p in list_files(folder) if p.suffix.lower() in IMAGE_SUFFIXES]
 
 
-def clean_save(src: Path, dst: Path) -> None:
+def _ucs2(text: str) -> bytes:
+    """EXIF XP* tags use UTF-16LE with a trailing NUL pair (Windows-compatible Chinese text)."""
+    return text.encode("utf-16-le") + b"\x00\x00"
+
+
+def work_title(stem: str, version: int) -> str:
+    """作品：图片文件名 + 第 N 版"""
+    return f"{stem} 第{version}版"
+
+
+def build_xmp(title: str, version: int) -> str:
+    e = xml_escape
+    return (
+        '<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
+        '<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
+        ' <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n'
+        f'  <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" '
+        f'xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:xmpRights="http://ns.adobe.com/xap/1.0/rights/" '
+        f'xmlns:ccr="{XMP_NS_CUSTOM}">\n'
+        f'   <dc:title><rdf:Alt><rdf:li xml:lang="x-default">{e(title)}</rdf:li></rdf:Alt></dc:title>\n'
+        f'   <dc:creator><rdf:Seq><rdf:li>{e(AUTHOR_NAME)}</rdf:li></rdf:Seq></dc:creator>\n'
+        f'   <dc:description><rdf:Alt><rdf:li xml:lang="x-default">{e(DESCRIPTION_TEXT)}</rdf:li></rdf:Alt></dc:description>\n'
+        f'   <dc:rights><rdf:Alt><rdf:li xml:lang="x-default">{e(COPYRIGHT_TEXT)}</rdf:li></rdf:Alt></dc:rights>\n'
+        f'   <xmp:CreatorTool>{e(SOFTWARE_TEXT)}</xmp:CreatorTool>\n'
+        f'   <xmpRights:UsageTerms><rdf:Alt><rdf:li xml:lang="x-default">{e(USAGE_TEXT)}</rdf:li></rdf:Alt></xmpRights:UsageTerms>\n'
+        '   <xmpRights:Marked>True</xmpRights:Marked>\n'
+        f'   <ccr:Pixiv>{e(AUTHOR_PIXIV)}</ccr:Pixiv>\n'
+        f'   <ccr:License>{e(LICENSE_STATUS)}</ccr:License>\n'
+        f'   <ccr:WorkVersion>{version}</ccr:WorkVersion>\n'
+        '  </rdf:Description>\n'
+        ' </rdf:RDF>\n'
+        '</x:xmpmeta>\n'
+        '<?xpacket end="w"?>'
+    )
+
+
+EXIF_KEYS = {0x010E, 0x0131, 0x013B, 0x8298, 0x9C9B, 0x9C9C, 0x9C9D, 0x9C9E, 0x9C9F}
+
+
+def build_exif(title: str) -> bytes:
+    """EXIF: ASCII fields + Windows XP* Unicode fields (carry Chinese)."""
+    ex = Image.Exif()
+    ex[0x010E] = f"AI-generated artwork. (c) {AUTHOR_ASCII}. All rights reserved. Unauthorized use prohibited."  # ImageDescription
+    ex[0x0131] = SOFTWARE_TEXT  # Software
+    ex[0x013B] = AUTHOR_ASCII  # Artist
+    ex[0x8298] = f"Copyright (c) {AUTHOR_ASCII}. All rights reserved. Unauthorized use prohibited."  # Copyright
+    ex[0x9C9B] = _ucs2(title)  # XPTitle
+    ex[0x9C9C] = _ucs2(f"授权：{LICENSE_STATUS}。{USAGE_TEXT}")  # XPComment
+    ex[0x9C9D] = _ucs2(AUTHOR_NAME)  # XPAuthor
+    ex[0x9C9E] = _ucs2("AI生成, 版权所有, 保留所有权利, 禁止未授权使用")  # XPKeywords
+    ex[0x9C9F] = _ucs2(f"Pixiv：{AUTHOR_PIXIV}")  # XPSubject
+    return ex.tobytes()
+
+
+def png_text_fields(title: str) -> list[tuple[str, str]]:
+    return [
+        ("Title", title),
+        ("Author", AUTHOR_NAME),
+        ("Pixiv", AUTHOR_PIXIV),
+        ("Copyright", COPYRIGHT_TEXT),
+        ("License", f"授权：{LICENSE_STATUS}"),
+        ("UsageTerms", USAGE_TEXT),
+        ("Description", DESCRIPTION_TEXT),
+        ("Software", SOFTWARE_TEXT),
+    ]
+
+
+PNG_TEXT_KEYS = {k for k, _ in png_text_fields("x")} | {"XML:com.adobe.xmp"}
+
+
+def write_copyright_copy(src: Path, dst: Path, title: str, version: int) -> None:
+    """清空全部原始元数据（解码像素后重新编码），再写入作者版权元数据，并逐项回读校验。"""
     dst.parent.mkdir(parents=True, exist_ok=True)
+    xmp = build_xmp(title, version)
+    exif_bytes = build_exif(title)
+    suffix = dst.suffix.lower()
     with Image.open(src) as im:
         im.load()
         mode = im.mode
-        if dst.suffix.lower() in {".jpg", ".jpeg"}:
-            if mode not in ("RGB", "L"):
-                im = im.convert("RGB")
-            im.save(dst, format="JPEG", quality=95, subsampling=0, optimize=True)
-        elif dst.suffix.lower() == ".webp":
-            if mode not in ("RGB", "RGBA"):
-                im = im.convert("RGB")
-            im.save(dst, format="WEBP", quality=95, method=6)
+        if suffix in {".jpg", ".jpeg"}:
+            out = im if mode in ("RGB", "L") else im.convert("RGB")
+            out.save(dst, format="JPEG", quality=95, subsampling=0, optimize=True, exif=exif_bytes, xmp=xmp.encode("utf-8"))
+        elif suffix == ".webp":
+            out = im if mode in ("RGB", "RGBA") else im.convert("RGB")
+            out.save(dst, format="WEBP", quality=95, method=6, exif=exif_bytes, xmp=xmp.encode("utf-8"))
         else:
-            if mode not in ("1", "L", "LA", "P", "RGB", "RGBA", "I", "I;16"):
-                im = im.convert("RGB")
-            im.save(dst, format="PNG", pnginfo=PngImagePlugin.PngInfo())
-    with Image.open(dst) as check:
+            out = im if mode in ("1", "L", "LA", "P", "RGB", "RGBA", "I", "I;16") else im.convert("RGB")
+            pnginfo = PngImagePlugin.PngInfo()
+            for key, value in png_text_fields(title):
+                pnginfo.add_itxt(key, value)
+            pnginfo.add_itxt("XML:com.adobe.xmp", xmp)
+            out.save(dst, format="PNG", pnginfo=pnginfo, exif=exif_bytes)
+    verify_copyright_copy(dst, title, version)
+
+
+def verify_copyright_copy(path: Path, title: str, version: int) -> None:
+    """确认：原有元数据一个不剩，且我们写入的版权字段全部存在、内容一致。"""
+    suffix = path.suffix.lower()
+    with Image.open(path) as check:
         info = dict(check.info)
         exif = check.getexif()
-        allowed = {"jfif", "jfif_version", "jfif_unit", "jfif_density"} if dst.suffix.lower() in {".jpg", ".jpeg"} else set()
-        leftover = set(info) - allowed
-        if leftover or len(exif) > 0:
-            raise RuntimeError(f"Metadata not fully stripped for {dst.name}: info={info}, exif_keys={list(exif.keys())}")
+        if suffix in {".jpg", ".jpeg"}:
+            allowed_info = {"jfif", "jfif_version", "jfif_unit", "jfif_density", "dpi", "exif", "xmp"}
+        elif suffix == ".webp":
+            allowed_info = {"exif", "xmp", "loop", "background"}
+        else:
+            allowed_info = PNG_TEXT_KEYS | {"xmp", "exif"}
+        leftover = set(info) - allowed_info
+        if leftover:
+            raise RuntimeError(f"Unexpected leftover metadata in {path.name}: {sorted(leftover)}")
+        if set(exif.keys()) != EXIF_KEYS:
+            raise RuntimeError(f"EXIF keys mismatch in {path.name}: {sorted(exif.keys())}")
+        xp_title = exif[0x9C9B].decode("utf-16-le").rstrip("\x00")
+        xp_author = exif[0x9C9D].decode("utf-16-le").rstrip("\x00")
+        if xp_title != title or xp_author != AUTHOR_NAME:
+            raise RuntimeError(f"EXIF XP* fields mismatch in {path.name}: {xp_title!r}/{xp_author!r}")
+        if suffix == ".png":
+            text = dict(check.text)
+            if set(text.keys()) != PNG_TEXT_KEYS:
+                raise RuntimeError(f"PNG text keys mismatch in {path.name}: {sorted(text.keys())}")
+            if text["Title"] != title or text["Author"] != AUTHOR_NAME or text["Pixiv"] != AUTHOR_PIXIV:
+                raise RuntimeError(f"PNG text fields mismatch in {path.name}")
+            if text["License"] != f"授权：{LICENSE_STATUS}" or text["UsageTerms"] != USAGE_TEXT:
+                raise RuntimeError(f"PNG license/usage mismatch in {path.name}")
+            xmp_raw = text["XML:com.adobe.xmp"]
+        else:
+            xmp_val = info.get("xmp")
+            xmp_raw = xmp_val.decode("utf-8", "replace") if isinstance(xmp_val, (bytes, bytearray)) else (xmp_val or "")
+        for needle in (
+            xml_escape(title),
+            xml_escape(AUTHOR_NAME),
+            xml_escape(COPYRIGHT_TEXT),
+            xml_escape(USAGE_TEXT),
+            f"<ccr:License>{xml_escape(LICENSE_STATUS)}</ccr:License>",
+            f"<ccr:WorkVersion>{version}</ccr:WorkVersion>",
+            "xmpRights:UsageTerms",
+        ):
+            if needle not in xmp_raw:
+                raise RuntimeError(f"XMP missing {needle!r} in {path.name}")
+
+
+def load_versions(path: str) -> dict[str, int]:
+    if not path:
+        return {}
+    p = Path(path)
+    if not p.exists():
+        raise SystemExit(f"--versions file not found: {p}")
+    data = json.loads(p.read_text(encoding="utf-8"))
+    out: dict[str, int] = {}
+    for key, val in data.items():
+        if isinstance(val, dict):  # allow {"NSFW": {"stem": 2}} or {"stem": {"version": 2}}
+            for sub_k, sub_v in val.items():
+                if sub_k in ("version", "版数") and not isinstance(sub_v, dict):
+                    out[str(key)] = int(sub_v)
+                else:
+                    out[str(sub_k)] = int(sub_v)
+        else:
+            out[str(key)] = int(val)
+    # normalize keys: strip image extension if present
+    norm: dict[str, int] = {}
+    for key, val in out.items():
+        k = key
+        for suf in IMAGE_SUFFIXES:
+            if k.lower().endswith(suf):
+                k = k[: -len(suf)]
+                break
+        norm[k] = val
+    return norm
 
 
 def parse_finals(items: list[str]) -> "OrderedDict[str, Path]":
@@ -182,6 +356,7 @@ def main() -> int:
     ap.add_argument("--discards", default="", help="Discard root with <CATEGORY>/<final-stem>/ subfolders")
     ap.add_argument("--schematic", default="", help="Folder containing ALL role-schematic drafts (accepted + rejected); all images copied into main package 示意图/")
     ap.add_argument("--test-style", default="", help="Folder containing ALL test-style drafts + final images; all copied as originals into main package 示意图/ (never into 废片/)")
+    ap.add_argument("--versions", default="", help="Optional JSON mapping final stem -> 版数 (e.g. {\"001_角色_场景\": 2}); missing entries fall back to 1 + 废片张数")
     ap.add_argument("--prepare", action="store_true", help="Only pre-create the split layered folder structure, then exit")
     ap.add_argument("--force", action="store_true", help="Fill/overwrite existing target folders in place (safe after --prepare)")
     args = ap.parse_args()
@@ -192,6 +367,7 @@ def main() -> int:
     discards_dir = Path(args.discards) if args.discards else None
     schematic_dir = Path(args.schematic) if args.schematic else None
     test_style_dir = Path(args.test_style) if args.test_style else None
+    versions_map = load_versions(args.versions)
     single_cat = len(cats) == 1
     main_cat = "NSFW" if "NSFW" in cats else next(iter(cats))
     titles = {cat: build_title(args.subject, cat, args.model, date) for cat in cats}
@@ -261,9 +437,9 @@ def main() -> int:
             dst = final_out / src.name
             if not (dst.exists() and dst.resolve() == src.resolve()):
                 shutil.copy2(src, dst)
-            clean_save(src, clean_out / src.name)
             copied = 0
             src_discard = find_discard_src(discards_dir, cat, stem, single_cat)
+            discard_files = []
             if src_discard is not None:
                 discard_files = [item for item in sorted(src_discard.iterdir(), key=natural_key)
                                  if item.is_file() and not item.name.startswith(".")]
@@ -273,7 +449,25 @@ def main() -> int:
                     for item in discard_files:
                         shutil.copy2(item, per_final / item.name)
                         copied += 1
-            cat_report["finals"].append({"name": src.name, "discard_count": copied})
+            # 版数：--versions 有明确记录就用记录；否则自动 = 1 + 该成品废片图片数（首版为 1）
+            if stem in versions_map:
+                version = versions_map[stem]
+                version_source = "versions.json"
+            else:
+                discard_images = sum(1 for f in discard_files if f.suffix.lower() in IMAGE_SUFFIXES)
+                version = 1 + discard_images
+                version_source = "auto"
+            if version < 1:
+                raise SystemExit(f"版数必须 >= 1: {stem} -> {version}")
+            work = work_title(stem, version)
+            write_copyright_copy(src, clean_out / src.name, work, version)
+            cat_report["finals"].append({
+                "name": src.name,
+                "version": version,
+                "version_source": version_source,
+                "metadata_title": work,
+                "discard_count": copied,
+            })
             cat_report["discards"][stem] = copied
 
         zip_path = target / zip_filename(cat)

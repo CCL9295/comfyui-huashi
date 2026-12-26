@@ -6,19 +6,23 @@ Commands
 --------
 limits  Show the hard page-count limits for a full comic.
 sheet   Build numbered contact sheets so the agent can inspect all pages.
-apply   Validate the chosen cutoff, copy pages as metadata-free images into
-        the free-preview folder, and write a rationale report.
+apply   Validate the chosen cutoff, copy pages into the free-preview folder as
+        "原元数据清空 + 写入作者版权元数据" images, and write a rationale report.
 
 Requires: Pillow (PIL). Standard library otherwise.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import shutil
 import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from copyright_meta import save_copyright_image, work_title  # noqa: E402
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
 SOFT_OVERRUN_MAX = 3
@@ -63,41 +67,20 @@ def limits_for(total: int) -> dict[str, int | None]:
     }
 
 
-def strip_image(src: Path, dst: Path) -> None:
-    """Re-encode image without EXIF / PNG text chunks so no metadata remains."""
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    with Image.open(src) as im:
-        im.load()
-        ext = dst.suffix.lower()
-        has_alpha = im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info)
-        if ext in (".jpg", ".jpeg"):
-            out = im.convert("RGB")
-            out.save(dst, format="JPEG", quality=95, optimize=True)
-        elif ext == ".webp":
-            out = im.convert("RGBA" if has_alpha else "RGB")
-            out.save(dst, format="WEBP", quality=95, method=6)
-        elif ext == ".bmp":
-            out = im.convert("RGB")
-            out.save(dst, format="BMP")
-        elif ext in (".tif", ".tiff"):
-            out = im.convert("RGBA" if has_alpha else "RGB")
-            out.save(dst, format="TIFF")
-        else:
-            out = im.convert("RGBA" if has_alpha else "RGB")
-            out.save(dst, format="PNG", optimize=True)
-        out.close()
-
-
-JFIF_INFO_KEYS = {"jfif", "jfif_version", "jfif_unit", "jfif_density", "progressive", "progression"}
-
-
-def residual_metadata(im: Image.Image) -> dict:
-    """Return meaningful metadata left in an image (ignoring the JPEG JFIF header)."""
-    bad = {k: v for k, v in im.info.items() if k.lower() not in JFIF_INFO_KEYS}
-    exif = im.getexif()
-    if exif:
-        bad["exif"] = dict(exif)
-    return bad
+def load_versions(path: Path | None) -> dict[str, int]:
+    if path is None or not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    out: dict[str, int] = {}
+    for k, v in data.items():
+        if isinstance(v, int) and v >= 1:
+            key = str(k)
+            for suf in IMAGE_EXTS:
+                if key.lower().endswith(suf):
+                    key = key[: -len(suf)]
+                    break
+            out[key] = v
+    return out
 
 
 def _font(size: int):
@@ -202,13 +185,15 @@ def cmd_apply(args) -> None:
             shutil.rmtree(old)
 
     selected = pages[:cutoff]
+    # 漫画名：默认从路径 <漫画名>/04_成品打包/免费预览 推出（= out 的上两级目录名），可用 --title 指定
+    comic = args.title.strip() if args.title else (out_dir.parents[1].name if len(out_dir.parents) > 1 else out_dir.name)
+    proj_root = out_dir.parents[1] if len(out_dir.parents) > 1 else out_dir.parent
+    versions_path = Path(args.versions).resolve() if args.versions else (proj_root / "版本记录.json")
+    versions = load_versions(versions_path)
     for p in selected:
         dst = out_dir / p.name
-        strip_image(p, dst)
-        with Image.open(dst) as im:
-            bad = residual_metadata(im)
-            if bad:
-                raise SystemExit(f"ERROR: metadata remains in free preview image {dst}: {bad}")
+        ver = versions.get(p.stem, 1)
+        save_copyright_image(p, dst, work_title(f"{comic} {p.stem}", ver), ver)
     if any(p.suffix.lower() not in IMAGE_EXTS for p in out_dir.iterdir() if p.is_file()):
         raise SystemExit("ERROR: free preview folder must contain images only")
 
@@ -255,13 +240,15 @@ def main() -> None:
     s.add_argument("--out", required=True, help="folder for contact sheet JPGs")
     s.set_defaults(func=cmd_sheet)
 
-    a = sub.add_parser("apply", help="copy first N pages into free preview as clean images and write report")
+    a = sub.add_parser("apply", help="copy first N pages into free preview as copyright-metadata images and write report")
     a.add_argument("--pages", required=True, help="folder containing final ordered page images")
     a.add_argument("--cutoff", type=int, required=True, help="number of pages included (first N pages)")
     a.add_argument("--out", required=True, help="free preview output folder (images only)")
     a.add_argument("--report", default=None, help="optional markdown report path")
     a.add_argument("--reason", default=None, help="rationale for the chosen cutoff (required when overrunning base limit)")
     a.add_argument("--allow-overrun", type=int, default=0, help="allow up to N pages over the base limit (0-3), only for a clearly better content hook")
+    a.add_argument("--title", default=None, help="comic title used in 作品 metadata (default: derived from <漫画名>/04_成品打包/免费预览)")
+    a.add_argument("--versions", default=None, help="optional 版本记录.json path (default: <漫画名>/版本记录.json if present)")
     a.set_defaults(func=cmd_apply)
 
     args = ap.parse_args()

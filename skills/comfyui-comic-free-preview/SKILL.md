@@ -56,17 +56,17 @@ description: 为 ComfyUI 漫画成品单独制作内容驱动的免费预览（�
      --reason "例如：第8页剧情收束、第9页转入战败CG前，卡在第8页保留后续CG为付费内容"
    ```
    - 基准内不需要额外参数；若 `cutoff > max_free`（最多超 3 页），必须加 `--allow-overrun <1..3>` 并填写 `--reason`，脚本会强制校验不超过 `min(total-1, max_free+3)`。
-   - `apply` 会清空目标目录后只写入前 `cutoff` 页的去元数据图片，并生成方案报告（记录总页数、基准上限、允许/实际超限、截断页和理由）。报告放在 `01_流程/`，不要放进 `免费预览/`。
+   - `apply` 会清空目标目录后只写入前 `cutoff` 页的「清空原元数据 + 作者版权元数据」图片，并生成方案报告（记录总页数、基准上限、允许/实际超限、截断页和理由）。报告放在 `01_流程/`，不要放进 `免费预览/`。漫画名默认从 `--out` 路径（`<漫画名>/04_成品打包/免费预览`）推出，版数读 `<漫画名>/版本记录.json`；可用 `--title` / `--versions` 覆盖。每张图的 `Title` 写成 `<漫画名> <页名> 第N版`，`Author`/`Pixiv`=<作者名>、`License`=授权：暂无、`Description`=AI生成、`UsageTerms` 含禁止未授权使用条款（与 `comfyui-comic-production/scripts/copyright_meta.py` 同一口径；公开版作者名从环境变量 `COPYRIGHT_AUTHOR` / `COPYRIGHT_PIXIV` / `COPYRIGHT_AUTHOR_ASCII` 读取，默认占位 `YourName`）。
 
 5. **交付前检查**
-   - `04_成品打包/免费预览/` 只有图片，绝不能有 PDF、ZIP 或方案文件；图片已去元数据。
+   - `04_成品打包/免费预览/` 只有图片，绝不能有 PDF、ZIP 或方案文件；图片已清空原元数据并写入作者版权元数据（不是 `info == {}`，而是只含 `Title/Author/Pixiv/Copyright/License/UsageTerms/Description/Software/XML:com.adobe.xmp` 且值正确，脚本已自动回读校验）。
    - `免费预览/` 内图片数量等于 `cutoff`，满足 `1 <= cutoff <= soft_max`（超过 `max_free` 时不超过 3 页且方案报告有理由）；仍留有付费页。
    - `01_流程/免费预览方案.md` 已写明内容分段、截断理由、上限计算及超限说明；手动/半自动的 `确认记录.md` 有用户确认。
    - 清理本轮临时接触表（如 `<漫画名>/_work/free_preview_review/`），除非用户要求保留。
 
 ## 与漫画打包的衔接
 
-`comfyui-comic-production` 的 `package_delivery.py pack` 只生成全版无元数据 PDF、单 PDF ZIP 和 `纯图去元数据/`，不会自动填 `免费预览/`。漫画打包完成后，由本 Skill 读取成品页与剧情资料选截断点，再把结果写入 `04_成品打包/免费预览/`。若用户只要求重做免费预览，不需要重新生成 PDF/ZIP。
+`comfyui-comic-production` 的 `package_delivery.py pack` 只生成带版权元数据的全版 PDF、单 PDF ZIP 和 `纯图_版权元数据/`，不会自动填 `免费预览/`。漫画打包完成后，由本 Skill 读取成品页与剧情资料选截断点，再把结果写入 `04_成品打包/免费预览/`。若用户只要求重做免费预览，不需要重新生成 PDF/ZIP。
 
 ## 示例判断
 

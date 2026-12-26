@@ -2,33 +2,54 @@
 # -*- coding: utf-8 -*-
 """Deliverable packager for the comfyui-comic-production skill.
 
-Standard archive layout (under <out>/<title>/)
-------------------------------------------------
-01_流程/                     process docs, research, storyboard, logs, model profile
-  过程产物/<page>/<panel>/    layered intermediates + rejected panel attempts (never zipped)
-02_示意图与试拍/              ALL schematic drafts + ALL test-style drafts (raw, no split)
+Standard desktop project layout (under <out>/<title>/)
+======================================================
+00_目录索引.md / 设定_世界观与角色.md / 设定_创作要求与考据.md / 确认记录.md
+卷纲/                     each volume outline: <volume>_卷纲.md
+阶段/                     stage scripts: <volume>/阶段XX_<stage>.md
+流程/                     storyboard + checks: <volume>/阶段XX_<stage>/{storyboard.json,分镜排版表.md,一致性检查.md}
+制作素材/
+  考据资料/               refs/, pose_refs/, 母版/, 设定卡, anchors
+  道具模型/               custom prop reference designs
+  模型档案/               model_profile.json, graph_api.json, lora_plan.json, env_check.json
+  prompts/                jobs.json
+  scripts/                compose_pages.py etc.
+  logs/                   run logs, rework notes, reuse notes
+  过程产物/<page>/<panel>/ layered intermediates + rejected panel attempts (never zipped)
+02_示意图与试拍/           ALL schematic drafts + ALL test-style drafts (raw, no split)
 03_成品图片/
-  成品页/                    final lettered / composed pages (no thumbnails)
+  成品页/                 final lettered / composed pages (stripped + copyright metadata written)
 04_成品打包/
-  <title>_在线预览.pdf       metadata-free full PDF built from metadata-stripped pages
-  <title>.zip               ONLY the metadata-free full PDF
-  纯图去元数据/              pre-lettering pure panels, metadata stripped
-  免费预览/                  image-only content-aware free preview (filled by
-                             comfyui-comic-free-preview after packing)
-05_废片/                    whole-page layout rejects: <page_stem>/page_attempt_*.png
+  <title>_在线预览.pdf     full PDF with our copyright metadata (/Info + XMP), original metadata stripped
+  <title>.zip             ONLY that PDF
+  纯图_版权元数据/          pre-lettering pure panels: stripped + copyright metadata written
+  免费预览/                image-only content-aware free preview (filled by
+                          comfyui-comic-free-preview after packing; also stripped + copyright metadata)
+05_废片/                  whole-page layout rejects: <page_stem>/page_attempt_*.png
+_work/panels/             transient panel files used for page composition
+版本记录.json              optional {"<页名或漫画名>": N} → 第N版 (default auto: 1 + 该页废片图片数)
+
+Copyright metadata written after stripping ALL original metadata (same fields as the NSFW gallery):
+  作品 Title = "<漫画名> <页名> 第N版"（PDF 为 "<漫画名> 第N版"）; Author/Pixiv = <作者名>;
+  授权 License = 暂无; 简介 Description = AI生成; Copyright + UsageTerms = 保留所有权利、
+  未经作者（<作者名>）书面授权禁止任何未授权使用; Software = ComfyUI (AI-generated).
+  Images: PNG iTXt+XMP+EXIF, JPEG/WebP XMP+EXIF, TIFF EXIF, BMP none. PDF: /Info + XMP stream,
+  and each embedded page JPEG carries the same EXIF+XMP.
 
 Commands
 --------
 prepare  Pre-create the final folder skeleton before spending GPU time.
-pack     Finalize in place: strip image metadata, build metadata-free PDF,
-         ZIP only that PDF, leave 免费预览/ for comfyui-comic-free-preview.
-strip    Copy images while re-encoding them without EXIF / PNG text metadata.
+pack     Finalize in place: strip original metadata and write copyright metadata on pages,
+         panels and PDF; build the PDF with our /Info + XMP; ZIP only that PDF; leave 免费预览/
+         for comfyui-comic-free-preview.
+strip    Copy images while re-encoding them without EXIF / PNG text metadata (raw strip only).
 
 Requires: Pillow (PIL). Standard library otherwise.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -36,6 +57,7 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
+from xml.sax.saxutils import escape as xml_escape
 
 try:
     from PIL import Image
@@ -43,37 +65,48 @@ except Exception as exc:  # pragma: no cover
     print("ERROR: Pillow (PIL) is required: pip install pillow", file=sys.stderr)
     raise SystemExit(2) from exc
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from copyright_meta import (  # noqa: E402
+    AUTHOR_NAME,
+    AUTHOR_PIXIV,
+    COPYRIGHT_TEXT,
+    DESCRIPTION_TEXT,
+    LICENSE_STATUS,
+    SOFTWARE_TEXT,
+    USAGE_TEXT,
+    build_xmp,
+    build_exif,
+    save_copyright_image,
+    verify_copyright_image,
+    work_title,
+)
+
+
+def rewrite_in_place(path: Path, work: str, version: int) -> None:
+    """清空原元数据+写版权元数据，原地替换（经临时文件，避免 Windows 读写同文件冲突）。"""
+    tmp = path.with_name(path.stem + ".__meta__" + path.suffix)
+    save_copyright_image(path, tmp, work, version)
+    os.replace(tmp, path)
+
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
-TOP_DIRS = ("01_流程", "02_示意图与试拍", "03_成品图片", "04_成品打包", "05_废片")
-PROCESS_SUBDIRS = (
+TOP_DIRS = ("卷纲", "阶段", "流程", "制作素材", "02_示意图与试拍", "03_成品图片", "04_成品打包", "05_废片")
+MATERIAL_SUBDIRS = (
     "考据资料",
     "考据资料/refs",
     "考据资料/pose_refs",
     "考据资料/母版",
-    "剧情与分镜",
-    "过程产物",
+    "道具模型",
     "模型档案",
     "prompts",
-    "logs",
     "scripts",
+    "logs",
+    "过程产物",
 )
-PDF_FORBIDDEN_TOKENS = (
-    b"/Info",
-    b"/Metadata",
-    b"/Producer",
-    b"/Creator",
-    b"/CreationDate",
-    b"/ModDate",
-    b"/Title",
-    b"/Author",
-    b"/Subject",
-    b"/Keywords",
-    b"xmpmeta",
-)
+PDF_FORBIDDEN_TOKENS = (b"/CreationDate", b"/ModDate", b"/Producer")
 
 
 def strip_image(src: Path, dst: Path) -> None:
-    """Re-encode one image so EXIF / PNG text chunks / comments are dropped."""
+    """Raw strip only: re-encode one image so EXIF / PNG text chunks / comments are dropped."""
     dst.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(src) as im:
         im.load()
@@ -95,13 +128,6 @@ def strip_image(src: Path, dst: Path) -> None:
             out = im.convert("RGBA" if has_alpha else "RGB")
             out.save(dst, format="PNG", optimize=True)
         out.close()
-
-
-def strip_image_inplace(path: Path) -> None:
-    """Re-encode an image in place (used for final pages already in the archive)."""
-    tmp = path.with_name(path.stem + ".__strip__" + path.suffix)
-    strip_image(path, tmp)
-    os.replace(tmp, path)
 
 
 def copy_and_strip_tree(src_dir: Path, dst_dir: Path) -> None:
@@ -140,23 +166,51 @@ def _strip_pdf_skeleton(data: bytes) -> bytes:
     return re.sub(rb"stream\r?\n.*?endstream", b"stream...endstream", data, flags=re.S)
 
 
-def assert_pdf_metadata_free(path: Path) -> None:
+def _pdf_utf16(text: str) -> bytes:
+    """PDF text string as UTF-16BE hex string with BOM (safe for Chinese)."""
+    return b"<" + (b"\xfe\xff" + text.encode("utf-16-be")).hex().upper().encode("ascii") + b">"
+
+
+def build_pdf_info(title: str, version: int) -> bytes:
+    parts = [
+        b"/Title " + _pdf_utf16(title),
+        b"/Author " + _pdf_utf16(AUTHOR_NAME),
+        b"/Subject " + _pdf_utf16(DESCRIPTION_TEXT),
+        b"/Keywords " + _pdf_utf16(f"Pixiv：{AUTHOR_PIXIV}；授权：{LICENSE_STATUS}；{COPYRIGHT_TEXT}"),
+        b"/Creator " + _pdf_utf16(SOFTWARE_TEXT),
+    ]
+    return b"<< " + b" ".join(parts) + b" >>"
+
+
+def verify_pdf_metadata(path: Path, title: str, version: int) -> None:
+    """PDF 必须带我们的版权元数据（/Info + XMP），且没有 CreationDate/ModDate/Producer。"""
     data = path.read_bytes()
     if not data.startswith(b"%PDF-"):
         raise SystemExit(f"ERROR: not a valid PDF header: {path}")
     skeleton = _strip_pdf_skeleton(data)
     found = [t.decode("ascii") for t in PDF_FORBIDDEN_TOKENS if t.lower() in skeleton.lower()]
     if found:
-        raise SystemExit(f"ERROR: PDF still has metadata tokens in {path}: {found}")
-    if b"/Info" in skeleton or b"/Metadata" in skeleton:
-        raise SystemExit(f"ERROR: PDF has Info/Metadata dictionary: {path}")
+        raise SystemExit(f"ERROR: PDF still has foreign metadata tokens in {path}: {found}")
+    for token in (b"/Info", b"/Metadata", b"/Title", b"/Author", b"/Subject", b"/Creator"):
+        if token not in skeleton:
+            raise SystemExit(f"ERROR: PDF missing copyright metadata token {token!r}: {path}")
+    if _pdf_utf16(title) not in skeleton:
+        raise SystemExit(f"ERROR: PDF /Title does not match {title!r}: {path}")
+    if _pdf_utf16(AUTHOR_NAME) not in skeleton:
+        raise SystemExit(f"ERROR: PDF /Author does not match: {path}")
+    xmp = build_xmp(title, version).encode("utf-8")
+    if xmp not in data:
+        raise SystemExit(f"ERROR: PDF XMP metadata stream missing or altered: {path}")
+    if xml_escape(USAGE_TEXT).encode("utf-8") not in data:
+        raise SystemExit(f"ERROR: PDF XMP usage terms missing: {path}")
 
 
-def build_pdf(pages: list[Path], pdf_path: Path) -> None:
-    """Build a minimal PDF from metadata-stripped page images.
+def build_pdf(pages: list[tuple[Path, str, int]], pdf_path: Path, title: str, version: int) -> None:
+    """Build a PDF from page images (each embedded JPEG carries our copyright EXIF+XMP).
 
-    The PDF container itself has NO /Info dictionary, NO XMP /Metadata, NO
-    title/author/dates, and only the minimal trailer (Size + Root).
+    pages: list of (page_image_path, page_title, page_version)
+    The PDF container itself carries ONLY our copyright metadata (/Info + XMP /Metadata stream):
+    no dates, no Producer, nothing else.
     """
     if not pages:
         raise SystemExit("ERROR: no page images found for PDF")
@@ -169,13 +223,15 @@ def build_pdf(pages: list[Path], pdf_path: Path) -> None:
 
     with tempfile.TemporaryDirectory() as td:
         tmp_dir = Path(td)
-        for idx, page in enumerate(pages):
+        for idx, (page, page_title, page_version) in enumerate(pages):
             jpg_path = tmp_dir / f"page_{idx:04d}.jpg"
+            xmp = build_xmp(page_title, page_version).encode("utf-8")
+            exif_bytes = build_exif(page_title)
             with Image.open(page) as im:
                 im.load()
                 rgb = im.convert("RGB")
                 w, h = rgb.size
-                rgb.save(jpg_path, "JPEG", quality=95, optimize=True)
+                rgb.save(jpg_path, "JPEG", quality=95, optimize=True, exif=exif_bytes, xmp=xmp)
                 rgb.close()
             jpeg = jpg_path.read_bytes()
             # Use 150 dpi page sizing (pixels -> PDF points), same as previous workflow.
@@ -196,7 +252,12 @@ def build_pdf(pages: list[Path], pdf_path: Path) -> None:
                 }
             )
 
-        objects[catalog_id] = b"<< /Type /Catalog /Pages 2 0 R >>"
+        info_id = next_id
+        meta_id = next_id + 1
+        next_id += 2
+        xmp_doc = build_xmp(title, version).encode("utf-8")
+        info_bytes = build_pdf_info(title, version)
+        objects[catalog_id] = f"<< /Type /Catalog /Pages 2 0 R /Metadata {meta_id} 0 R >>".encode("ascii")
         kids = " ".join(f"{d['page_id']} 0 R" for d in page_defs)
         objects[pages_id] = f"<< /Type /Pages /Count {len(page_defs)} /Kids [ {kids} ] >>".encode("ascii")
         for d in page_defs:
@@ -213,6 +274,12 @@ def build_pdf(pages: list[Path], pdf_path: Path) -> None:
                 f"<< /Type /XObject /Subtype /Image /Width {d['w']} /Height {d['h']} "
                 f"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {len(d['jpeg'])} >>\nstream\n"
             ).encode("ascii") + d["jpeg"] + b"\nendstream"
+        objects[info_id] = info_bytes
+        objects[meta_id] = (
+            f"<< /Type /Metadata /Subtype /XML /Length {len(xmp_doc)} >>\nstream\n".encode("ascii")
+            + xmp_doc
+            + b"\nendstream"
+        )
 
     out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
     offsets: dict[int, int] = {}
@@ -227,9 +294,11 @@ def build_pdf(pages: list[Path], pdf_path: Path) -> None:
     out += b"0000000000 65535 f \n"
     for oid in range(1, max_id + 1):
         out += f"{offsets[oid]:010d} 00000 n \n".encode("ascii")
-    out += f"trailer\n<< /Size {max_id + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii")
+    out += (
+        f"trailer\n<< /Size {max_id + 1} /Root 1 0 R /Info {info_id} 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii")
+    )
     pdf_path.write_bytes(out)
-    assert_pdf_metadata_free(pdf_path)
+    verify_pdf_metadata(pdf_path, title, version)
 
 
 def _fixed_zipinfo(name: str) -> zipfile.ZipInfo:
@@ -250,26 +319,58 @@ def list_images(folder: Path) -> list[Path]:
     return sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS)
 
 
+def load_versions(path: Path | None) -> dict[str, int]:
+    """读取 版本记录.json：{"<页名/漫画名>": N}（可带扩展名，读取时会去掉）。"""
+    if path is None or not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    out: dict[str, int] = {}
+    for k, v in data.items():
+        if not isinstance(v, int) or v < 1:
+            raise SystemExit(f"ERROR: 版本记录.json values must be integers >= 1, got {k}={v!r}")
+        key = str(k)
+        for suf in IMAGE_EXTS:
+            if key.lower().endswith(suf):
+                key = key[: -len(suf)]
+                break
+        out[key] = v
+    return out
+
+
+def page_version(stem: str, root: Path, versions: dict[str, int]) -> tuple[int, str]:
+    """页的版数：版本记录.json 有记录就用；否则自动 = 1 + 05_废片/<页名>/ 的废稿图片数（首版为 1）。"""
+    if stem in versions:
+        return versions[stem], "版本记录.json"
+    disc = root / "05_废片" / stem
+    cnt = 0
+    if disc.is_dir():
+        cnt = sum(1 for f in disc.rglob("*") if f.is_file() and f.suffix.lower() in IMAGE_EXTS)
+    return 1 + cnt, "auto"
+
+
 def prepare_tree(root: Path) -> dict[str, Path]:
     dirs = {
         "root": root,
-        "process": root / "01_流程",
+        "outline": root / "卷纲",
+        "stages": root / "阶段",
+        "flow": root / "流程",
+        "materials": root / "制作素材",
+        "process": root / "制作素材",
         "schematic": root / "02_示意图与试拍",
         "final": root / "03_成品图片",
         "pages": root / "03_成品图片" / "成品页",
         "bundle": root / "04_成品打包",
-        "clean": root / "04_成品打包" / "纯图去元数据",
+        "clean": root / "04_成品打包" / "纯图_版权元数据",
         "free": root / "04_成品打包" / "免费预览",
         "discards": root / "05_废片",
         "work": root / "_work" / "panels",
     }
     for key in TOP_DIRS:
-        base = root / key
-        base.mkdir(parents=True, exist_ok=True)
+        (root / key).mkdir(parents=True, exist_ok=True)
     for d in dirs.values():
         d.mkdir(parents=True, exist_ok=True)
-    for sub in PROCESS_SUBDIRS:
-        (dirs["process"] / sub).mkdir(parents=True, exist_ok=True)
+    for sub in MATERIAL_SUBDIRS:
+        (dirs["materials"] / sub).mkdir(parents=True, exist_ok=True)
     return dirs
 
 
@@ -289,7 +390,7 @@ def cmd_prepare(args) -> None:
     root = Path(args.out).resolve() / title
     dirs = prepare_tree(root)
     print(f"prepared -> {dirs['root']}")
-    for key in ("process", "schematic", "final", "bundle", "free", "discards", "work"):
+    for key in ("outline", "stages", "flow", "materials", "schematic", "final", "bundle", "free", "discards", "work"):
         print(f"  {dirs[key].relative_to(dirs['root'])}")
 
 
@@ -299,6 +400,8 @@ def cmd_pack(args) -> None:
         raise SystemExit("ERROR: --title is required")
     root = Path(args.out).resolve() / title
     dirs = prepare_tree(root)
+    versions_path = Path(args.versions).resolve() if args.versions else (root / "版本记录.json")
+    versions = load_versions(versions_path)
 
     # Optional import from separate working dirs (never strip schematic/test-style/discards).
     if args.process:
@@ -313,12 +416,18 @@ def cmd_pack(args) -> None:
         raise SystemExit(f"ERROR: pages dir not found: {pages_src}")
     if pages_src != dirs["pages"]:
         for p in list_images(pages_src):
-            strip_image(p, dirs["pages"] / p.name)
+            stem = p.stem
+            ver, _ = page_version(stem, root, versions)
+            save_copyright_image(p, dirs["pages"] / p.name, work_title(f"{title} {stem}", ver), ver)
     page_files = list_images(dirs["pages"])
     if not page_files:
         raise SystemExit(f"ERROR: no page images found in {dirs['pages']}")
+    page_meta: list[tuple[Path, str, int]] = []
     for p in page_files:
-        strip_image_inplace(p)
+        ver, _src = page_version(p.stem, root, versions)
+        work = work_title(f"{title} {p.stem}", ver)
+        rewrite_in_place(p, work, ver)
+        page_meta.append((p, work, ver))
 
     panels_src = Path(args.panels).resolve() if args.panels else dirs["work"]
     if not panels_src.is_dir():
@@ -332,11 +441,15 @@ def cmd_pack(args) -> None:
         elif old.is_dir():
             shutil.rmtree(old)
     for p in panel_files:
-        strip_image(p, dirs["clean"] / p.name)
+        ver = versions.get(p.stem, 1)
+        work = work_title(f"{title} {p.stem}", ver)
+        save_copyright_image(p, dirs["clean"] / p.name, work, ver)
 
+    comic_ver = versions.get(title, 1)
+    pdf_title = work_title(title, comic_ver)
     pdf_path = dirs["bundle"] / f"{title}_在线预览.pdf"
-    build_pdf(page_files, pdf_path)
-    assert_pdf_metadata_free(pdf_path)
+    build_pdf(page_meta, pdf_path, pdf_title, comic_ver)
+    verify_pdf_metadata(pdf_path, pdf_title, comic_ver)
 
     # Free preview is content-driven; it is filled by comfyui-comic-free-preview.
     # Clear stale preview images so an old half-cut preview is never delivered.
@@ -359,9 +472,7 @@ def cmd_pack(args) -> None:
         if zf.read(zip_name) != pdf_path.read_bytes():
             raise SystemExit("ERROR: ZIP PDF bytes differ from full PDF")
     for p in list_images(dirs["clean"]):
-        with Image.open(p) as im:
-            if im.info:
-                raise SystemExit(f"ERROR: metadata remains in panel {p}: {im.info}")
+        verify_copyright_image(p, work_title(f"{title} {p.stem}", versions.get(p.stem, 1)), versions.get(p.stem, 1))
 
     if args.clean_work and (root / "_work").is_dir():
         try:
@@ -372,34 +483,37 @@ def cmd_pack(args) -> None:
     print(f"packed -> {root}")
     for key in ("process", "schematic", "final", "pages", "bundle", "clean", "free", "discards"):
         print(f"  {dirs[key].relative_to(root)}")
-    print(f"  PDF   : {pdf_path.relative_to(root)}")
+    print(f"  PDF   : {pdf_path.relative_to(root)} (title={pdf_title})")
     print(f"  ZIP   : {zip_path.relative_to(root)} (only {zip_name})")
     print(f"  FREE  : pending -> run comfyui-comic-free-preview -> {dirs['free'].relative_to(root)}")
     print(f"  pages : {len(page_files)}  panels: {len(panel_files)}")
+    for p, work, ver in page_meta:
+        print(f"    {p.name}: {work}")
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Package comic deliverables (metadata strip + PDF/ZIP; free preview delegated to comfyui-comic-free-preview)")
+    ap = argparse.ArgumentParser(description="Package comic deliverables (strip original metadata + write copyright metadata on images/PDF; free preview delegated to comfyui-comic-free-preview)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    s = sub.add_parser("strip", help="copy a directory and strip image metadata")
+    s = sub.add_parser("strip", help="copy a directory and strip image metadata (raw strip only, no copyright metadata)")
     s.add_argument("--src", required=True)
     s.add_argument("--dst", required=True)
     s.set_defaults(func=cmd_strip)
 
-    prep = sub.add_parser("prepare", help="pre-create the five-folder comic archive skeleton")
+    prep = sub.add_parser("prepare", help="pre-create the desktop comic project skeleton")
     prep.add_argument("--out", required=True, help="parent directory that will contain <title>/")
     prep.add_argument("--title", required=True, help="comic title (folder name)")
     prep.set_defaults(func=cmd_prepare)
 
-    p = sub.add_parser("pack", help="finalize the five-folder comic archive (PDF/ZIP/metadata cleanup; free preview via comfyui-comic-free-preview)")
+    p = sub.add_parser("pack", help="finalize the comic project archive (copyright metadata on pages/panels/PDF, ZIP, free preview via comfyui-comic-free-preview)")
     p.add_argument("--out", required=True, help="parent directory containing <title>/")
     p.add_argument("--title", required=True, help="comic title (folder and file name)")
     p.add_argument("--panels", default=None, help="pre-lettering pure panels dir (default: <root>/_work/panels)")
     p.add_argument("--pages", default=None, help="final lettered pages dir (default: <root>/03_成品图片/成品页)")
-    p.add_argument("--process", default=None, help="optional separate 01_流程 source dir to import")
+    p.add_argument("--process", default=None, help="optional separate 制作素材 source dir to import")
     p.add_argument("--schematic", default=None, help="optional separate 02_示意图与试拍 source dir to import unchanged")
     p.add_argument("--discards", default=None, help="optional separate 05_废片 source dir to import unchanged")
+    p.add_argument("--versions", default=None, help="optional 版本记录.json path (default: <root>/版本记录.json if present)")
     p.add_argument("--clean-work", action="store_true", help="remove <root>/_work after a successful pack")
     p.set_defaults(func=cmd_pack)
 
