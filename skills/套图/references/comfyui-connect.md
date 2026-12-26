@@ -11,7 +11,7 @@ py <skill>/scripts/comfy_run.py node KSampler
 py <skill>/scripts/comfy_run.py workflows
 py <skill>/scripts/comfy_run.py workflow "03-母版_MOSS-Image文生图.json"
 py <skill>/scripts/comfy_run.py run --jobs _work/<会话主体>/jobs.json --out _work/<会话主体>/raw --dry-run
-py <skill>/scripts/comfy_run.py run --jobs _work/<会话主体>/jobs.json --out "<包>/成品图_NSFW" --only 002 --force --log _work/<会话主体>/logs/run_log.json
+py <skill>/scripts/comfy_run.py run --jobs _work/<会话主体>/jobs.json --out "<包>/成品图" --only 002 --force --log _work/<会话主体>/logs/run_log.json
 ```
 
 - `health`：读 `/system_stats`，返回 ComfyUI 版本、Python、设备与显存（判断能否跑大模型）。

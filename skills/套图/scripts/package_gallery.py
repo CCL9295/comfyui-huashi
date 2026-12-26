@@ -5,43 +5,33 @@
 """Assemble split-per-category NSFW / SFW gallery deliveries (one top-level folder each).
 
 
-Layout (default):
+Layout (category only appears in the OUTERMOST package folder name; inner folders are identical):
 
   <out-root>/<subject>NSFW-<model>-<YY.MM.DD>/
 
-    成品图_NSFW/                     NSFW finals (original files, untouched metadata)
+    成品图/                                    NSFW finals (original files, untouched metadata)
 
-    成品图_NSFW_版权元数据/           copies with ALL original metadata stripped, then
+    成品图_版权元数据/                         copies with ALL original metadata stripped, then
 
-                                     our own copyright metadata written (Title/Author/License/Usage)
+                                               our own copyright metadata written (Title/Author/License/Usage)
 
-    成品图_NSFW_去水印.zip            zip containing only 成品图_NSFW_版权元数据/
+    成品图_去水印.zip                          zip containing only 成品图_版权元数据/
 
-    废片/<final-stem>/               discards for each NSFW final (originals, untouched metadata)
+    废片/<final-stem>/                         discards for each final (originals, untouched metadata)
 
-    废片_NSFW_版权元数据/<final-stem>/
+    废片_版权元数据/<final-stem>/              mirror of 废片 for the same finals: ALL original metadata
 
-                                     mirror of 废片 for the same finals: ALL original metadata
+                                               stripped, then our own copyright metadata written
 
-                                     stripped, then our own copyright metadata written (Title =
+                                               (Title = "<final-stem> 废片 第<k>版", k = 1-based image order)
 
-                                     "<final-stem> 废片 第<k>版", k = 1-based image order in that folder)
+    示意图/                                    ALL role-schematic drafts (accepted + rejected)
 
-    示意图/                          ALL role-schematic drafts (accepted + rejected)
+                                               + ALL test-style drafts & final images (originals, no folders),
 
-                                       + ALL test-style drafts & final images (originals, no folders),
+  <out-root>/<subject>SFW-<model>-<YY.MM.DD>/   (same inner folders: 成品图/, 成品图_版权元数据/,
 
-  <out-root>/<subject>SFW-<model>-<YY.MM.DD>/
-
-    成品图_SFW/
-
-    成品图_SFW_版权元数据/
-
-    成品图_SFW_去水印.zip
-
-    废片/<final-stem>/
-
-    废片_SFW_版权元数据/<final-stem>/
+                                                 成品图_去水印.zip, 废片/, 废片_版权元数据/)
 
 
 Written metadata (same on PNG / JPEG / WebP):
@@ -77,13 +67,13 @@ Notes:
 
   - --prepare only creates the layered folders (before spending); packaging later fills them in place.
 
-  - In-place sync supported: --finals may point directly at the target package's 成品图_* folder
+  - In-place sync supported: --finals may point directly at the target package's 成品图/ folder
 
     (generated finals already saved there); self-copy is skipped and 版权元数据/ZIP are rebuilt.
 
   - 废片/<final-stem>/ is only created when a real discard candidate exists (no empty shells);
 
-    the same applies to its metadata mirror 废片_<CAT>_版权元数据/<final-stem>/ (images only,
+    the same applies to its metadata mirror 废片_版权元数据/<final-stem>/ (images only,
 
     each stripped of original metadata and stamped with Title "<final-stem> 废片 第<k>版").
 
@@ -225,25 +215,27 @@ def canon_category(raw: str) -> str:
 
 def final_folder(cat: str) -> str:
 
-    return f"成品图_{cat}"
+    # 类别只在最外层包名（<主体>NSFW-… / SFW-…）体现，内层目录一律不带 NSFW/SFW
+
+    return "成品图"
 
 
 
 def clean_folder(cat: str) -> str:
 
-    return f"成品图_{cat}_版权元数据"
+    return "成品图_版权元数据"
 
 
 
 def zip_filename(cat: str) -> str:
 
-    return f"成品图_{cat}_去水印.zip"
+    return "成品图_去水印.zip"
 
 
 
 def discard_clean_folder(cat: str) -> str:
 
-    return f"废片_{cat}_版权元数据"
+    return "废片_版权元数据"
 
 
 
@@ -844,7 +836,7 @@ def main() -> int:
 
             stem = src.stem
 
-            # In-place sync: generated finals may already live in 成品图_* of this package.
+            # In-place sync: generated finals may already live in 成品图/ of this package.
 
             dst = final_out / src.name
 
