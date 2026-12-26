@@ -17,7 +17,15 @@ Layout (default):
 
     成品图_NSFW_去水印.zip            zip containing only 成品图_NSFW_版权元数据/
 
-    废片/<final-stem>/               discards for each NSFW final
+    废片/<final-stem>/               discards for each NSFW final (originals, untouched metadata)
+
+    废片_NSFW_版权元数据/<final-stem>/
+
+                                     mirror of 废片 for the same finals: ALL original metadata
+
+                                     stripped, then our own copyright metadata written (Title =
+
+                                     "<final-stem> 废片 第<k>版", k = 1-based image order in that folder)
 
     示意图/                          ALL role-schematic drafts (accepted + rejected)
 
@@ -32,6 +40,8 @@ Layout (default):
     成品图_SFW_去水印.zip
 
     废片/<final-stem>/
+
+    废片_SFW_版权元数据/<final-stem>/
 
 
 Written metadata (same on PNG / JPEG / WebP):
@@ -71,7 +81,11 @@ Notes:
 
     (generated finals already saved there); self-copy is skipped and 版权元数据/ZIP are rebuilt.
 
-  - 废片/<final-stem>/ is only created when a real discard candidate exists (no empty shells).
+  - 废片/<final-stem>/ is only created when a real discard candidate exists (no empty shells);
+
+    the same applies to its metadata mirror 废片_<CAT>_版权元数据/<final-stem>/ (images only,
+
+    each stripped of original metadata and stamped with Title "<final-stem> 废片 第<k>版").
 
 
 Usage:
@@ -224,6 +238,20 @@ def clean_folder(cat: str) -> str:
 def zip_filename(cat: str) -> str:
 
     return f"成品图_{cat}_去水印.zip"
+
+
+
+def discard_clean_folder(cat: str) -> str:
+
+    return f"废片_{cat}_版权元数据"
+
+
+
+def discard_work_title(stem: str, idx: int) -> str:
+
+    """废片副本的作品名：<成品名> 废片 第 k 版（k 为该成品废片目录里图片的 1 起序号）"""
+
+    return f"{stem} 废片 第{idx}版"
 
 
 
@@ -703,11 +731,11 @@ def main() -> int:
 
             target.mkdir(parents=True, exist_ok=True)
 
-            for name in (final_folder(cat), clean_folder(cat), "废片"):
+            for name in (final_folder(cat), clean_folder(cat), "废片", discard_clean_folder(cat)):
 
                 (target / name).mkdir(parents=True, exist_ok=True)
 
-            prepared.append({"category": cat, "target": str(target), "created": [final_folder(cat), clean_folder(cat), "废片", zip_filename(cat)]})
+            prepared.append({"category": cat, "target": str(target), "created": [final_folder(cat), clean_folder(cat), "废片", discard_clean_folder(cat), zip_filename(cat)]})
 
         if schematic_dir is not None or test_style_dir is not None:
 
@@ -788,6 +816,10 @@ def main() -> int:
 
         discard_out_root.mkdir(parents=True, exist_ok=True)
 
+        discard_clean_out_root = target / discard_clean_folder(cat)
+
+        discard_clean_out_root.mkdir(parents=True, exist_ok=True)
+
         cat_report = {
 
             "target": str(target),
@@ -796,11 +828,17 @@ def main() -> int:
 
             "clean_folder": cfolder,
 
+            "discard_clean_folder": discard_clean_folder(cat),
+
             "finals": [],
 
             "discards": {},
 
+            "discards_clean": {},
+
         }
+
+        stems_with_discards: set[str] = set()
 
         for src in finals:
 
@@ -837,6 +875,42 @@ def main() -> int:
                         shutil.copy2(item, per_final / item.name)
 
                         copied += 1
+
+                    # 废片版权元数据副本：与废片同名的镜像文件夹，逐张清原元数据 + 写作者版权元数据
+
+                    stems_with_discards.add(stem)
+
+                    per_clean = discard_clean_out_root / stem
+
+                    per_clean.mkdir(parents=True, exist_ok=True)
+
+                    keep_names: set[str] = set()
+
+                    img_idx = 0
+
+                    for item in discard_files:
+
+                        if item.suffix.lower() not in IMAGE_SUFFIXES:
+
+                            continue
+
+                        img_idx += 1
+
+                        d_title = discard_work_title(stem, img_idx)
+
+                        write_copyright_copy(item, per_clean / item.name, d_title, img_idx)
+
+                        keep_names.add(item.name)
+
+                    # 同步清理：源废片已删除的旧文件不要残留
+
+                    for old in per_clean.iterdir():
+
+                        if old.is_file() and old.name not in keep_names:
+
+                            old.unlink()
+
+                    cat_report["discards_clean"][stem] = img_idx
 
             # 版数：--versions 有明确记录就用记录；否则自动 = 1 + 该成品废片图片数（首版为 1）
 
@@ -877,6 +951,15 @@ def main() -> int:
             })
 
             cat_report["discards"][stem] = copied
+
+
+        # 清理：源里已经没有废片的成品，其版权元数据废片镜像目录也删掉（原废片目录保持原逻辑不动）
+
+        for sub in discard_clean_out_root.iterdir():
+
+            if sub.is_dir() and sub.name not in stems_with_discards:
+
+                shutil.rmtree(sub)
 
 
         zip_path = target / zip_filename(cat)

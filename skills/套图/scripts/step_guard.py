@@ -135,6 +135,22 @@ def _verify_step(work: Path, sid: int, st: dict, out_root: Path, gate_override: 
                 for meta in d.glob("成品图_*_版权元数据"):
                     if meta.is_dir() and not any(p.suffix.lower() in IMG_EXT for p in meta.glob("*")):
                         problems.append(f"{meta} 里没有版权元数据成品图")
+                # 废片版权元数据副本：有废片就必须有对应的 废片_<类别>_版权元数据/<成品名>/，且图片数一致
+                for disc_root in [p for p in d.iterdir() if p.is_dir() and p.name == "废片"]:
+                    for cat_dir in [p for p in d.glob("成品图_*") if p.is_dir() and "版权元数据" not in p.name]:
+                        cat = cat_dir.name.split("_", 1)[1] if "_" in cat_dir.name else ""
+                        mirror_root = d / f"废片_{cat}_版权元数据"
+                        if not mirror_root.is_dir():
+                            problems.append(f"{d.name} 缺少 废片_{cat}_版权元数据/（废片的清元数据+写版权副本）")
+                            continue
+                        for stem_dir in [p for p in disc_root.iterdir() if p.is_dir()]:
+                            raw_imgs = [p for p in stem_dir.iterdir() if p.is_file() and p.suffix.lower() in IMG_EXT]
+                            if not raw_imgs:
+                                continue
+                            mirror_dir = mirror_root / stem_dir.name
+                            mirror_imgs = [p for p in mirror_dir.iterdir() if p.is_file() and p.suffix.lower() in IMG_EXT] if mirror_dir.is_dir() else []
+                            if len(mirror_imgs) != len(raw_imgs):
+                                problems.append(f"{d.name}/{mirror_root.name}/{stem_dir.name} 图片数（{len(mirror_imgs)}）与废片（{len(raw_imgs)}）不一致——重跑 package_gallery.py --force")
         elif "*" in req:
             if not list(work.glob(req)):
                 problems.append(f"缺少产物：{work / req}")
