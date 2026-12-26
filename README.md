@@ -127,7 +127,7 @@ comfyui-huashi/
 - **版权元数据两步法**：先解码像素重编码彻底清空原元数据（ComfyUI prompt/workflow、EXIF、XMP、PNG 文本块、缩略图、ICC……），再写入作者字段（Title=`<名字> 第N版`、Author、Pixiv、License=授权：暂无、Description=AI生成、Copyright、UsageTerms、Software=ComfyUI (AI-generated)），写完逐张回读校验、不一致就报错。PNG=iTXt+XMP+EXIF；JPEG/WebP=XMP+EXIF；TIFF=EXIF；BMP 只清空。改署名字段去改 `copyright_meta.py` 的 `USAGE_TEXT` 等常量。
 - **版本号 `第N版` 自动推导**：套图看 `_work/<会话主体>/versions.json`（缺省 = 1 + 该成品废片数）；漫画看项目根 `版本记录.json`（缺省 = 1 + `05_废片/<页名>/` 数量）。想改成手填就传 `--versions`。
 - **免费预览（漫画）**：上限 = `min(half(总页数), 分档上限)`，分档：≤100 页 30、>100 页 40、>200 页 90、>300 页 140；为了一个更自然的断点最多可超 3 页（要写理由）。想改去 `free_preview.py` 的 `SOFT_OVERRUN_MAX` 与分档常量。
-- **可选取的外部能力**（没装也能跑）：漫画会先看本机有没有 `short-drama-*`（大纲/剧本/拆镜/审稿），没有就用自带的 `story-craft.md` 规则；`comicmaster` 仅作等分网格参考，中文与进阶版式一律走自带方案。
+- **完全自包含，不依赖外部技能**：剧情/分镜/审稿规则内化在 `漫画/references/story-craft.md`，拼页与中文嵌字用 `漫画/scripts/compose_pages.py` + `render_bubbles.py`；两个 skill 互不共享文件、不调用第三方技能。
 - **全自动模式**：只有 **套图** 有（`references/autopilot-self-check.md`）；漫画刻意只保留手动/半自动。想给漫画加全自动，需要自己仿照套图补 `autopilot-self-check.md` 并改 `漫画/scripts/step_guard.py` 的 `MODES` 与 `STEPS`。
 
 ---

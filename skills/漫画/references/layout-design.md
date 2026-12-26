@@ -1,6 +1,6 @@
-# 进阶漫画版式与视觉设计（ComicMaster 的补充）
+# 进阶漫画版式与视觉设计
 
-> `comicmaster`（若本机装了）模板全是等分网格、字体只有英文，**只作参考不做主力**；本 skill 不依赖它。
+> 版式与拼页全部由本 skill 内联脚本完成（不依赖任何外部拼页工具）。
 > 实际拼页链路：`制作素材\scripts\compose_pages.py`（v2，只拼版不画字）读 `storyboard.json` 的 `regions[].box` / `poly`，或按 `layout` 生成几何；**气泡与中文一律走 `scripts/render_bubbles.py`**（规则见 `references/comic-bubble-lettering.md`；`speech-bubble-mcp` 引擎，中文微软雅黑粗体、气泡随字撑开、尾巴可省、主题色 `paper/ink/dark`）。
 > 旧版“任何页都等分网格、2 格上下对半、纯白小气泡”已废弃。
 

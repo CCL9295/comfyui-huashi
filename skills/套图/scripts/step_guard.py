@@ -142,6 +142,11 @@ def _verify_step(work: Path, sid: int, st: dict, out_root: Path, gate_override: 
             problems.append(f"缺少产物：{work / req}")
     if gate and st["mode"] in need_modes and not (rec.get("gate") or gate_override):
         problems.append(f"步骤 {sid}（{name}）在 {st['mode']} 模式下必须通过确认门「{gate}」——先在对话里问用户并拿到明确同意，再用 --gate \"{gate}\" 记录")
+    if sid == 6 and st["mode"] == "手动":
+        rec_file = work / "确认记录.md"
+        txt = rec_file.read_text(encoding="utf-8", errors="ignore") if rec_file.exists() else ""
+        if "按此生成" not in txt:
+            problems.append("手动模式步骤 6 必须先在确认记录.md 里记过生图确认卡片的结果（含「按此生成」或「整批按此生成」字样）——每次生图前要先发自然语言画面描述 + 参数行 + interaction_ask 卡片，拿到「按此生成」才跑")
     return problems
 
 

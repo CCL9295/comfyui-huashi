@@ -1,6 +1,6 @@
 ---
 name: 漫画
-description: 用本地或远程 ComfyUI 把一句话创意做成可发布漫画（短篇默认 10 页正文+封面，长篇按 10–20 页阶段拆分）。支持手动（全程审核）与半自动（默认：只审设定卡/示意图/剧情/分镜/最终排版五道门）。剧情/分镜/审稿可借用本机已装的 short-drama-*（没装就按本 skill 自带的 story-craft 规则直接做），基础拼页可参考 comicmaster（中文与进阶版式一律走本 skill 的 compose_pages + render_bubbles）；本 skill 负责确认门、考据与示意图核实、页-格-气泡映射、一致性检查、进阶版式、质检返工、清原元数据并写入作者版权元数据归档与免费预览。用户说“做漫画 / 生漫画 / 用 ComfyUI 画漫画 / 把剧情做成漫画 / 长篇漫画”时使用。本 skill 完全自包含：生图、提示词工程、免费预览、中文气泡嵌字、世界观设定与全部脚本都内联在本 skill 目录内，不依赖也不共享其他 skill 的文件。
+description: 用本地或远程 ComfyUI 把一句话创意做成可发布漫画（短篇默认 10 页正文+封面，长篇按 10–20 页阶段拆分）。支持手动（全程审核）与半自动（默认：只审设定卡/示意图/剧情/分镜/最终排版五道门）。剧情/分镜/审稿一律按本 skill 自带的 `references/story-craft.md` 规则做，拼页与嵌字一律走本 skill 的 `compose_pages.py` + `render_bubbles.py`；本 skill 负责确认门、考据与示意图核实、页-格-气泡映射、一致性检查、进阶版式、质检返工、清原元数据并写入作者版权元数据归档与免费预览。用户说“做漫画 / 生漫画 / 用 ComfyUI 画漫画 / 把剧情做成漫画 / 长篇漫画”时使用。本 skill 完全自包含：生图、提示词工程、免费预览、中文气泡嵌字、世界观设定与全部脚本都内联在本 skill 目录内，不依赖也不共享其他 skill 的文件。
 ---
 
 # ComfyUI 漫画生产
@@ -57,7 +57,7 @@ description: 用本地或远程 ComfyUI 把一句话创意做成可发布漫画�
 | `scripts/step_guard.py` | 防漏步守卫：记录 0–12 步进度、校验产物与五道确认门（见「执行纪律」） |
 
 
-**外部可选技能**（非本 skill 文件，没装就跳过并用本 skill 自带规则完成，不影响流程）：`short-drama-develop / -write / -storyboard / -review`（大纲、剧本、拆镜、审稿；规则已内化在 `references/story-craft.md`）、`comicmaster`（仅作等分网格英文模板参考；中文与进阶版式不用它）。不兼容或没装时在 `制作素材/logs/reuse_notes.md` 写明原因。
+> 本 skill 不调用、不依赖任何外部技能：大纲/剧本/拆镜/审稿规则已内化在 `references/story-craft.md` 与 `references/manga-production.md`，拼页与中文嵌字用本 skill 的 `scripts/`（`compose_pages.py` + `render_bubbles.py`）。若本机恰好装了别家剧本/拼页工具也不要用，以免产出风格与规则不一致。
 
 ## 路径约定（桌面项目）
 
@@ -176,7 +176,7 @@ description: 用本地或远程 ComfyUI 把一句话创意做成可发布漫画�
 
 ### 步骤 6：卷纲与阶段拆分（门：剧情通过；生图前第一层）
 
-- 写剧情/分镜前读 `references/story-craft.md`（需外部大纲/剧本/拆镜技能时才用 `short-drama-*`）。
+- 写剧情/分镜前读 `references/story-craft.md`。
 - **每卷一份卷纲** `卷纲/<卷名>_卷纲.md`：卷范围、页数/格数（若已定）、阶段拆分表（每阶段页码范围、目标、关键事件、出场角色/场景、道具与连续性锚点）、当前状态与待确认项。长篇按 10–20 页/阶段拆分；用户删掉总纲或只要当前卷时，不重新生成总纲/未来卷占位。
 - **每阶段一份阶段剧本** `阶段/<卷名>/阶段XX_<阶段名>.md`：头部（阶段名、承接上阶段、页数/格数/页码范围、尺度与内容边界）；`一页速查`表（页、版式、格数、这一页画什么、翻页钩子）；逐页 `pN｜页标题`（版式/格数、逐格 `pN-M｜景别｜画面＋台词`、翻页动机、连续性、构图与光线）。纯对白格也必须写最小可执行画面。用户加剧情后页数/格数可放宽重排，但须如实更新统计并告知。
 - 卷纲+当前阶段剧情展示确认（手动在示意图通过后；半自动并入剧情确认）：展示后**同一轮用 `interaction_ask` 卡片（单选：`剧情通过` / `要改剧情` / `先停一下`）问是否通过，发完不停下等文字回复**；点 `剧情通过` 即视为明确通过：同轮把选项原话写进 `确认记录.md`、`step_guard.py done --step 6 --gate 剧情通过`，并直接进入分镜排版（步骤 7）；选 `要改剧情` 等用户补一句改法，改完重审重展 + 出新卡片。用户说一次性则合并阶段确认（手动仍逐分镜审）。
@@ -193,7 +193,7 @@ description: 用本地或远程 ComfyUI 把一句话创意做成可发布漫画�
 
 ### 步骤 8：审查与一致性检查（每阶段必做；审查要细，不得只抽查）
 
-- 先按 `references/story-craft.md` 与本节逐项复核（本机装了 `short-drama-review` 时先跑一遍作独立审稿）；结果写 `流程/<卷名>/阶段XX_<阶段名>/一致性检查.md` 与卷级 `流程/<卷名>/<卷名>_一致性检查.md`。
+- 先按 `references/story-craft.md` 与本节逐项复核；结果写 `流程/<卷名>/阶段XX_<阶段名>/一致性检查.md` 与卷级 `流程/<卷名>/<卷名>_一致性检查.md`。
 - **审查前必须通读**：`设定_世界观与角色.md`、`设定_创作要求与考据.md`、`卷纲/<卷名>_卷纲.md`、本阶段及相邻阶段阶段剧本、`storyboard.json`、`分镜排版表.md`、`确认记录.md`、`00_目录索引.md`；不得只看摘要或抽样页。
 - **逐页逐格逐句清单**（每项标“通过/修正”，不得只写“已检查”）：
   1. **原著与设定**：性别、席位、身份、阵营、发色/瞳色/服装/体型、生死与复活状态、AU 分岔点；是否有未经允许的原创角色/势力/地点/道具；与原著不符处是否已按用户裁决处理；设定是否混入旧剧情/未来卷/已删人物；专有名词、译名、身体状态是否统一。
@@ -227,7 +227,7 @@ description: 用本地或远程 ComfyUI 把一句话创意做成可发布漫画�
 - 读 `references/manga-production.md` 第 5 节与 `references/layout-design.md`。**版式拼页用项目内 `制作素材/scripts/compose_pages.py`（v2）**：读 `storyboard.json` 的 `regions[].box`（`[x,y,w,h]`，1800×2600 坐标）或 `poly`；没有显式坐标才按 `layout` 生成几何。已实现 `page_splash / page_2x2 / page_action / page_4koma / focal_grid / splash_inset / cinematic_strip / diagonal_split / overlap_breakout / borderless_flow`。脚本**只拼图不画字**。**2 格页禁止用 `page_2x2` 上下对半**（旧版割裂来源），要用 `splash_inset / focal_grid / cinematic_strip / diagonal_split` 或显式 `box`。
 - **气泡与文字一律用本 skill 内联气泡嵌字**（`references/comic-bubble-lettering.md` + `scripts/render_bubbles.py`；中文微软雅黑粗体；气泡随文字撑开不截字；全篇统一 `font_scale`；尾巴可省；主题色 `paper/ink/dark` 或自定义）。顺序：`compose_pages.py` 出 `_work/pages/NN.png` 无字底图 → `scripts/render_bubbles.py` 按 `storyboard.json` 的 `bubbles`（`text`、`at`=0–1 页比例的气泡中心、`tail` 可为 null、`theme`）叠字 → 写 `03_成品图片/成品页/NN.png`；无气泡页直接拷底图。不要用旧 compose 的固定 36–40px 小气泡、纯白底黑粗边。
 - **气泡是可选**：不需要就不加（`bubbles` 为空）；独白/画外音/说话人不在画面内时不画尾巴（`tail: null` 或 `--no-tail`）；颜色随画面明暗走（浅色页 `paper`/`ink`、暗场景 `dark`、可 `--fill/--stroke/--text-color`），不刺眼纯白+纯黑粗边。
-- `comicmaster` 只有等分网格模板和英文字体，中文与进阶版式仍走 `compose_pages.py` + `render_bubbles.py`；没装或路径找不到就跳过并在 `reuse_notes.md` 说明，不必去找。
+- 拼页、嵌字只走本 skill 的 `compose_pages.py` + `render_bubbles.py`，不用等分网格英文模板。
 - 版式按 `layout-design.md`：10 页内 ≥3 种版式、≥1 页满版出血、连续两页不同构；坐标不写死，全部来自 `box`/`poly` 或 `layout`；画布 1800×2600（条漫宽 1080 长图）；**外边缘一律满版出血：外边缘不留纸色缝隙/页边距，贴画布边那一侧也不画框线**（内部格间才用细缝或深色分割线：`GUTTER = 0`，相邻格仅以深色细分隔线每侧 4px 分开，`borderless_flow` 无缝相接）；**全篇不挂页码**；最后一页右下可加“完”；封面用 `cover_design`。
 - 输出 `03_成品图片/成品页/00_cover.png`、`01.png`…（不生成缩略图）；**拼完必须逐页渲染目检**（对照 `layout-design.md` 第 5 节反“老土”清单：版式不雷同、无等分横杠/十字、四边满版无缝隙无外框、无页码残留、气泡不遮脸不截字不出框、阅读顺序、裁剪），不能只看统计数字。**排版确认门**：手动/半自动展示成品页并说明推荐截断页（含依据），**同一轮用 `interaction_ask` 卡片（单选：`排版通过，按推荐截断页` / `排版通过，截断页另说` / `要改版面或文字` / `先停一下`）请用户一次确认排版与免费预览截断页，发完不停下等文字回复**；点 `排版通过，按推荐截断页` 即视为两项都通过：同轮把选项原话写进 `确认记录.md`、`step_guard.py done --step 11 --gate 排版通过`，并直接写免费预览、进入步骤 12 打包；点 `排版通过，截断页另说` 则先记排版通过、截断页等用户补一句再写；点 `要改版面或文字` 等用户补一句反馈，按反馈改版式/气泡/文字后重排再展示 + 出新卡片。
 - 拼页输入用 `_work/panels` 未加字纯图；质检后放大则最终放大图放 `_work/panels`，原低清图移 `制作素材/过程产物/<成品页名>/<格id>/`，不混两套。
